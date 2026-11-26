@@ -1,0 +1,52 @@
+name: Build iPad IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify question bundle
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path('EquationPractice/Resources/questions.json').read_text())
+          assert len(data) == 81
+          assert len({q['category'] for q in data}) == 16
+          assert all(q['html'] and q['answer']['combined'] for q in data)
+          print('81 questions and 16 categories verified')
+          PY
+      - name: Build unsigned device app
+        run: |
+          xcodebuild \
+            -project EquationPractice.xcodeproj \
+            -scheme EquationPractice \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            build
+      - name: Package IPA
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/EquationPractice.app dist/Payload/
+          cd dist
+          /usr/bin/zip -q -r EquationPractice-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EquationPractice-unsigned-IPA
+          path: dist/EquationPractice-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
