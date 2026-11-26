@@ -11,7 +11,7 @@
 3. 编译成功后，打开该次运行，在 **Artifacts** 下载 `EquationPractice-unsigned-IPA`。
 4. 解压下载的 ZIP，得到 `EquationPractice-unsigned.ipa`。
 
-工作流使用 GitHub 的 `macos-15` 运行器和 Xcode，生成供自用侧载的**未签名 IPA**。编译不需要上传 Apple ID、密码或签名证书。Actions 用量受账户配额和仓库设置约束。
+工作流使用 GitHub 的 `macos-latest` 运行器和 Xcode，生成供自用侧载的**未签名 IPA**。编译不需要上传 Apple ID、密码或签名证书。Actions 用量受账户配额和仓库设置约束。
 
 ## Windows 安装到自己的 iPad
 
