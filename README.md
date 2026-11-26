@@ -6,6 +6,8 @@
 
 ## 没有 Mac：GitHub Actions 编译
 
+本项目已上传到私有仓库：https://github.com/ming200825/equation-practice-ipad 。
+
 1. 创建独立 GitHub 仓库，将本目录的**全部内容**上传到仓库根目录，包括隐藏的 `.github` 文件夹。根目录应直接看到 `EquationPractice.xcodeproj`、`EquationPractice` 和 `.github`。
 2. 打开仓库的 **Actions → Build iPad IPA → Run workflow**。首次使用时按 GitHub 提示启用 Actions。
 3. 编译成功后，打开该次运行，在 **Artifacts** 下载 `EquationPractice-unsigned-IPA`。
@@ -32,4 +34,4 @@
 
 ## 验证范围
 
-当前开发环境为 Windows，可检查题库、加密数据和工程结构；无法在本机执行 Xcode 编译或 iPad 真机测试。以 GitHub Actions 的实际成功结果为编译验证，电容笔效果需真机确认。
+已通过 GitHub Actions 的 Xcode 真机构建、题库校验和 IPA 打包：[成功构建记录](https://github.com/ming200825/equation-practice-ipad/actions/runs/45833257299)。本机开发环境仍为 Windows，尚未完成 iPad 真机安装与电容笔测试。产物为未签名 IPA，需要签名后安装。
