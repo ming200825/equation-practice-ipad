@@ -47,6 +47,8 @@ final class WorksheetTests: XCTestCase {
 
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(question.waitForExistence(timeout: 5))
+        stroke(question, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.60, dy: 0.93))
+        stroke(answer, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.65, dy: 0.93))
         capture("question-and-answer-portrait")
         app.buttons["下一题"].tap()
         XCTAssertFalse(answer.exists)

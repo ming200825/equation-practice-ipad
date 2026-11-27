@@ -256,10 +256,11 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
         let oldCenter = CGPoint(x: (contentOffset.x + previousViewport.width / 2) / max(oldScale, 0.01),
                                 y: (contentOffset.y + previousViewport.height / 2) / max(oldScale, 0.01))
         let fit = bounds.width / controller.paperWidth
-        let minScale = min(fit, bounds.height / paper.bounds.height)
-        minimumZoomScale = minScale
-        maximumZoomScale = max(3, fit * 4)
         resizePaper()
+        let minScale = min(fit, bounds.height / paper.bounds.height)
+        if minimumZoomScale != minScale { minimumZoomScale = minScale }
+        let maximum = max(3, fit * 4)
+        if maximumZoomScale != maximum { maximumZoomScale = maximum }
         if needsInitialScale {
             setZoomScale(fit, animated: false)
             contentOffset = .zero
@@ -280,7 +281,10 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
 
     private func resizePaper() {
         let inkBottom = ink.drawing.bounds.isNull ? 0 : ink.drawing.bounds.maxY + 80
-        let height = max(1400, contentHeight + 800, inkBottom)
+        // In portrait/split view a paper fitted to its narrow width must still
+        // cover the entire visible height, including the area below the text.
+        let viewportHeight = bounds.height * controller.paperWidth / max(1, bounds.width)
+        let height = max(1400, contentHeight + 800, inkBottom, viewportHeight)
         let size = CGSize(width: controller.paperWidth, height: height)
         if paper.bounds.size != size { paper.bounds.size = size }
         if paper.frame.origin != .zero { paper.frame.origin = .zero }

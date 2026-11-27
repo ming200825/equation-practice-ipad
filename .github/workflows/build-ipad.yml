@@ -82,7 +82,7 @@ jobs:
           cat > /tmp/verify-ink.swift <<'SWIFT'
           import Foundation
           import PencilKit
-          for (kind, minimum) in [("question", 3), ("answer", 2)] {
+          for (kind, minimum) in [("question", 4), ("answer", 3)] {
               let url = URL(fileURLWithPath: CommandLine.arguments[1])
                   .appendingPathComponent("Library/Application Support/EquationWorksheets/\(kind)/q1-p0.drawing")
               let drawing = try PKDrawing(data: Data(contentsOf: url))
