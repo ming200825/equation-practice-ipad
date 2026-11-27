@@ -163,7 +163,8 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
 }
 
 /// PencilKit owns the viewport and all touch/zoom handling. The noninteractive
-/// question paper follows its public zoomScale/contentOffset underneath the ink.
+/// question paper follows its public zoomScale/contentOffset underneath the ink;
+/// the transparent answer layer follows the same coordinates above the ink.
 struct NativeWorksheet: UIViewRepresentable {
     @ObservedObject var controller: DrawingController
     let html: String
@@ -182,12 +183,11 @@ struct NativeWorksheet: UIViewRepresentable {
 final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     private let controller: DrawingController
     private let paper = UIView()
+    private let answerLayer = UIView()
     private let grid = WorksheetGrid()
     private let web: WKWebView
     private let answerWeb: WKWebView
-    private let ink = WorksheetCanvas()
-    private let lockedCover = UIView()
-    private let lockedLabel = UILabel()
+    private let ink = PKCanvasView()
     private let divider = UIView()
     private var document = ""
     private var answerDocument = ""
@@ -238,7 +238,6 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         answerWeb.scrollView.isScrollEnabled = false
         answerWeb.scrollView.contentInsetAdjustmentBehavior = .never
         answerWeb.allowsLinkPreview = false
-        paper.addSubview(answerWeb)
         divider.backgroundColor = UIColor(white: 0.86, alpha: 1)
         paper.addSubview(divider)
 
@@ -254,16 +253,12 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         ink.accessibilityLabel = controller.kind == .question ? "题目批注纸" : "答案批注纸"
         ink.accessibilityHint = "单指或笔书写，双指移动和缩放"
         addSubview(ink)
-        // This cover hides both the solution and its ink, without replacing or
-        // resizing the shared native canvas. Gestures still reach PencilKit.
-        lockedCover.backgroundColor = UIColor(red: 0.97, green: 0.98, blue: 0.96, alpha: 1)
-        lockedCover.isUserInteractionEnabled = false
-        lockedLabel.text = "答案已隐藏"
-        lockedLabel.font = .systemFont(ofSize: 16)
-        lockedLabel.textColor = .secondaryLabel
-        lockedLabel.accessibilityIdentifier = "answerHidden"
-        lockedCover.addSubview(lockedLabel)
-        addSubview(lockedCover)
+        // Only the typeset solution is above PencilKit. This transparent layer
+        // never intercepts the pen, and hiding it leaves the grid and ink intact.
+        answerLayer.backgroundColor = .clear
+        answerLayer.isUserInteractionEnabled = false
+        addSubview(answerLayer)
+        answerLayer.addSubview(answerWeb)
         controller.attach(ink)
     }
 
@@ -279,9 +274,7 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         }
         grid.isHidden = !controller.grid
         answerVisible = answerHTML != nil
-        ink.answerUnlocked = answerVisible
-        lockedCover.isHidden = answerVisible
-        let newAnswer = answerHTML.map { HTMLView.document(html: $0, fontSize: 30, worksheet: true) } ?? ""
+        let newAnswer = answerHTML.map { HTMLView.document(html: $0, fontSize: 30, worksheet: true, foreground: true) } ?? ""
         if answerDocument != newAnswer {
             answerDocument = newAnswer
             answerWeb.loadHTMLString(newAnswer, baseURL: nil)
@@ -329,6 +322,7 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         paperSize = CGSize(width: controller.paperWidth,
                            height: max(6000, contentHeight * 0.65 + 800, inkBottom, viewportHeight))
         paper.bounds = CGRect(origin: .zero, size: paperSize)
+        answerLayer.bounds = paper.bounds
         grid.frame = paper.bounds
         web.transform = .identity
         web.frame = CGRect(x: 0, y: 0, width: 960, height: max(1, contentHeight))
@@ -373,13 +367,10 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
 
     private func synchronizePaper() {
         guard paperSize.width > 0 else { return }
-        paper.transform = CGAffineTransform(scaleX: ink.zoomScale, y: ink.zoomScale)
-        paper.frame.origin = CGPoint(x: -ink.contentOffset.x, y: -ink.contentOffset.y)
-        lockedCover.frame = CGRect(x: 660 * ink.zoomScale - ink.contentOffset.x,
-                                   y: -ink.contentOffset.y,
-                                   width: 340 * ink.zoomScale, height: paperSize.height * ink.zoomScale)
-        lockedLabel.frame = CGRect(x: 16 * ink.zoomScale, y: 16 * ink.zoomScale,
-                                   width: 280 * ink.zoomScale, height: 30 * ink.zoomScale)
+        for layer in [paper, answerLayer] {
+            layer.transform = CGAffineTransform(scaleX: ink.zoomScale, y: ink.zoomScale)
+            layer.frame.origin = CGPoint(x: -ink.contentOffset.x, y: -ink.contentOffset.y)
+        }
         updateAccessibility()
     }
 
@@ -448,19 +439,6 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
             self.controller.preparePaper(contentBottom: (self.contentHeight + 20) * 0.65)
             self.setNeedsLayout()
         }
-    }
-}
-
-private final class WorksheetCanvas: PKCanvasView {
-    var answerUnlocked = false
-
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer === drawingGestureRecognizer && !answerUnlocked {
-            let point = gestureRecognizer.location(in: self)
-            // UIScrollView coordinates already include its content offset.
-            if point.x / max(zoomScale, 0.01) >= 660 { return false }
-        }
-        return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 }
 

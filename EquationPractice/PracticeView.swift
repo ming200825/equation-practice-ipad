@@ -65,7 +65,7 @@ struct PracticeView: View {
                     Color.black.opacity(0.24).ignoresSafeArea()
                     VStack(spacing: 18) {
                         Text("清空本页笔迹？").font(.headline)
-                        Text("清除本页全部笔迹（含隐藏的答案批注），题目、解析和其他页保留。")
+                        Text("清除本页全部笔迹（含右侧底稿），题目、解析和其他页保留。")
                             .font(.subheadline).foregroundStyle(.secondary)
                         HStack(spacing: 24) {
                             Button("取消") { clearTarget = nil }.buttonStyle(.bordered)
@@ -208,7 +208,7 @@ struct PracticeView: View {
                     Button(unlocking ? "正在解锁…" : "解锁本题答案", action: unlock)
                         .accessibilityIdentifier("unlockAnswer")
                         .buttonStyle(.borderedProminent).disabled(unlocking || password.isEmpty)
-                    Text("答案文字、图片都可以批注。隐藏答案不会移动纸张或笔迹。")
+                    Text("右侧底稿始终可以书写，显示和隐藏答案不会移动笔迹。")
                         .font(.caption).foregroundStyle(.secondary)
                     Button("取消") { resetAnswer(); showAnswer = false }
                         .frame(maxWidth: .infinity)

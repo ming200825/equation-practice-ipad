@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class WorksheetTests: XCTestCase {
     @MainActor
@@ -14,6 +15,7 @@ final class WorksheetTests: XCTestCase {
         let landscapeLayout = NSPredicate { _, _ in app.frame.width > app.frame.height && sheet.frame.width > sheet.frame.height }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: landscapeLayout, object: nil)], timeout: 10), .completed)
         XCTAssertTrue(app.buttons["退出全屏"].exists)
+        app.buttons["resetView"].tap()
         let originalFrame = sheet.frame
         expectValue(sheet, "答案已隐藏")
 
@@ -22,6 +24,10 @@ final class WorksheetTests: XCTestCase {
         stroke(sheet, from: CGVector(dx: 0.51, dy: 0.05), to: CGVector(dx: 0.61, dy: 0.20))
         stroke(sheet, from: CGVector(dx: 0.20, dy: 0.45), to: CGVector(dx: 0.50, dy: 0.52))
         expectValue(sheet, "笔迹 3 笔")
+        // The right margin remains writable before entering any password.
+        stroke(sheet, from: CGVector(dx: 0.72, dy: 0.75), to: CGVector(dx: 0.94, dy: 0.78))
+        expectValue(sheet, "笔迹 4 笔")
+        XCTAssertGreaterThan(visibleInk(sheet, y: 0.72), 50)
         capture("same-paper-hidden-landscape")
 
         app.buttons["toggleAnswer"].tap()
@@ -35,21 +41,23 @@ final class WorksheetTests: XCTestCase {
         expectValue(sheet, "答案已显示")
         XCTAssertEqual(sheet.frame, originalFrame, "Unlock must not resize the paper")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "answerWorksheet").firstMatch.exists)
+        app.buttons["红色"].tap()
         stroke(sheet, from: CGVector(dx: 0.70, dy: 0.07), to: CGVector(dx: 0.94, dy: 0.12))
         stroke(sheet, from: CGVector(dx: 0.72, dy: 0.55), to: CGVector(dx: 0.92, dy: 0.58))
-        expectValue(sheet, "笔迹 5 笔")
+        expectValue(sheet, "笔迹 6 笔")
         capture("same-paper-answer-landscape")
 
-        // Locking hides the answer and its annotations, keeping all coordinates.
+        // Locking hides only solution text/images, leaving right-side ink visible.
         app.buttons["toggleAnswer"].tap()
         expectValue(sheet, "答案已隐藏")
         XCTAssertEqual(sheet.frame, originalFrame)
-        expectValue(sheet, "笔迹 5 笔")
+        expectValue(sheet, "笔迹 6 笔")
+        XCTAssertGreaterThan(visibleInk(sheet, y: 0.52), 50, "Right-side ink must remain visible when answers are hidden")
         capture("same-paper-relocked")
         app.buttons["toggleAnswer"].tap()
         unlock(app)
         expectValue(sheet, "答案已显示")
-        expectValue(sheet, "笔迹 5 笔")
+        expectValue(sheet, "笔迹 6 笔")
 
         // A pinch moves and magnifies the viewport. New ink must still work.
         // A wider, slower spread clears the native recognizer's touch slop;
@@ -62,12 +70,12 @@ final class WorksheetTests: XCTestCase {
         capture("pinch-result")
         XCTAssertEqual(zoomResult, .completed, "Pinch result: \(sheet.value ?? "nil")")
         stroke(sheet, from: CGVector(dx: 0.10, dy: 0.60), to: CGVector(dx: 0.26, dy: 0.66))
-        expectValue(sheet, "笔迹 6 笔")
+        expectValue(sheet, "笔迹 7 笔")
         capture("writing-after-pinch")
         app.buttons["resetView"].tap()
         expectValue(sheet, "缩放 100%")
         stroke(sheet, from: CGVector(dx: 0.20, dy: 0.65), to: CGVector(dx: 0.45, dy: 0.69))
-        expectValue(sheet, "笔迹 7 笔")
+        expectValue(sheet, "笔迹 8 笔")
         capture("reset-view")
 
         XCUIDevice.shared.orientation = .portrait
@@ -76,19 +84,41 @@ final class WorksheetTests: XCTestCase {
         app.buttons["resetView"].tap()
         stroke(sheet, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.60, dy: 0.93))
         stroke(sheet, from: CGVector(dx: 0.72, dy: 0.90), to: CGVector(dx: 0.95, dy: 0.93))
-        expectValue(sheet, "笔迹 9 笔")
+        expectValue(sheet, "笔迹 10 笔")
         capture("same-paper-portrait-bottom-ink")
         app.buttons["下一题"].tap()
         expectValue(sheet, "答案已隐藏")
         app.buttons["上一题"].tap()
-        expectValue(sheet, "笔迹 9 笔")
+        expectValue(sheet, "笔迹 10 笔")
         app.terminate()
         app.launch()
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
         expectValue(sheet, "答案已隐藏")
-        expectValue(sheet, "笔迹 9 笔")
+        expectValue(sheet, "笔迹 10 笔")
         capture("restored-paper")
         app.terminate()
+    }
+
+    @MainActor
+    private func visibleInk(_ sheet: XCUIElement, y: CGFloat) -> Int {
+        let size = XCUIApplication().frame.size
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            XCUIScreen.main.screenshot().image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        let frame = sheet.frame
+        let region = CGRect(x: frame.minX + frame.width * 0.69, y: frame.minY + frame.height * y,
+                            width: frame.width * 0.28, height: frame.height * 0.10).integral
+        guard let crop = normalized.cgImage?.cropping(to: region) else { return 0 }
+        var pixels = [UInt8](repeating: 255, count: crop.width * crop.height)
+        return pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: crop.width, height: crop.height,
+                bitsPerComponent: 8, bytesPerRow: crop.width, space: CGColorSpaceCreateDeviceGray(),
+                bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 0 }
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: CGFloat(crop.width), height: CGFloat(crop.height)))
+            return buffer.bindMemory(to: UInt8.self).filter { $0 < 180 }.count
+        }
     }
 
     @MainActor
