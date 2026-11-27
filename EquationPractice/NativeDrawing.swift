@@ -142,8 +142,8 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
     }
 }
 
-/// A single scroll/zoom container moves the HTML, pictures, grid and PencilKit
-/// overlay together. Neither the web view nor the ink canvas scrolls separately.
+/// PencilKit owns the viewport and all touch/zoom handling. The noninteractive
+/// question paper follows its public zoomScale/contentOffset underneath the ink.
 struct NativeWorksheet: UIViewRepresentable {
     @ObservedObject var controller: DrawingController
     let html: String
@@ -158,20 +158,22 @@ struct NativeWorksheet: UIViewRepresentable {
 }
 
 @MainActor
-final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDelegate {
+final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     private let controller: DrawingController
     private let paper = UIView()
     private let grid = WorksheetGrid()
     private let web: WKWebView
-    private let ink = WorksheetInkView()
+    private let ink = PKCanvasView()
     private var document = ""
     private var sheetRevision: UUID?
     private var loadingRevision: UUID?
     private var navigation: WKNavigation?
     private var contentHeight: CGFloat = 1
+    private var paperSize = CGSize.zero
     private var needsInitialScale = true
     private var previousViewport = CGSize.zero
     private var wasAtFitWidth = true
+    private var layingOut = false
 
     init(controller: DrawingController) {
         self.controller = controller
@@ -179,20 +181,11 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         web = WKWebView(frame: .zero, configuration: config)
         super.init(frame: .zero)
-        delegate = self
+        clipsToBounds = true
         backgroundColor = .white
-        contentInsetAdjustmentBehavior = .never
-        bouncesZoom = false
-        alwaysBounceVertical = false
-        panGestureRecognizer.minimumNumberOfTouches = 2
-        panGestureRecognizer.maximumNumberOfTouches = 2
-        panGestureRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
-        accessibilityIdentifier = controller.kind == .question ? "questionWorksheet" : "answerWorksheet"
-        accessibilityLabel = controller.kind == .question ? "题目批注纸" : "答案批注纸"
-        accessibilityHint = "单指或笔书写，双指移动和缩放"
 
         paper.backgroundColor = .white
-        paper.frame = CGRect(x: 0, y: 0, width: controller.paperWidth, height: 1400)
+        paper.isUserInteractionEnabled = false
         addSubview(paper)
         grid.isUserInteractionEnabled = false
         paper.addSubview(grid)
@@ -209,19 +202,16 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
 
         ink.backgroundColor = .clear
         ink.isOpaque = false
-        // Keep PencilKit's scroll-view layout active when its paper grows.
-        // Only the outer worksheet handles gestures for moving/zooming.
-        ink.isScrollEnabled = true
-        ink.panGestureRecognizer.isEnabled = false
-        ink.pinchGestureRecognizer?.isEnabled = false
+        ink.contentInsetAdjustmentBehavior = .never
+        ink.bounces = false
+        ink.bouncesZoom = false
         ink.alwaysBounceVertical = false
         ink.alwaysBounceHorizontal = false
-        ink.contentInsetAdjustmentBehavior = .never
-        ink.minimumZoomScale = 1
-        ink.maximumZoomScale = 1
-        ink.delegate = controller
-        ink.accessibilityIdentifier = controller.kind == .question ? "questionInk" : "answerInk"
-        paper.addSubview(ink)
+        ink.delegate = self
+        ink.accessibilityIdentifier = controller.kind == .question ? "questionWorksheet" : "answerWorksheet"
+        ink.accessibilityLabel = controller.kind == .question ? "题目批注纸" : "答案批注纸"
+        ink.accessibilityHint = "单指或笔书写，双指移动和缩放"
+        addSubview(ink)
         controller.attach(ink)
     }
 
@@ -229,6 +219,7 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
 
     func configure(html: String) {
         ink.drawingPolicy = controller.pencilOnly ? .pencilOnly : .anyInput
+        ink.panGestureRecognizer.minimumNumberOfTouches = 2
         if controller.erasing {
             ink.tool = PKEraserTool(.bitmap, width: 22)
         } else {
@@ -247,7 +238,6 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
             contentHeight = 1
             navigation = web.loadHTMLString(newDocument, baseURL: nil)
         } else if changedSheet {
-            // An added answer-paper page repeats the same question/solution.
             loadingRevision = controller.revision
             if !web.isLoading { controller.preparePaper(contentBottom: contentHeight + 20) }
         }
@@ -256,62 +246,77 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard bounds.width > 0 && bounds.height > 0 else { return }
+        guard bounds.width > 0 && bounds.height > 0, !layingOut else { return }
+        layingOut = true
+        defer { layingOut = false; synchronizePaper() }
+
         let viewportChanged = bounds.size != previousViewport
-        let oldScale = zoomScale
-        let oldCenter = CGPoint(x: (contentOffset.x + previousViewport.width / 2) / max(oldScale, 0.01),
-                                y: (contentOffset.y + previousViewport.height / 2) / max(oldScale, 0.01))
+        let fittedBeforeResize = wasAtFitWidth
+        let oldScale = max(ink.zoomScale, 0.01)
+        let oldCenter = CGPoint(x: (ink.contentOffset.x + previousViewport.width / 2) / oldScale,
+                                y: (ink.contentOffset.y + previousViewport.height / 2) / oldScale)
+        if ink.frame != bounds { ink.frame = bounds }
+
         let fit = bounds.width / controller.paperWidth
-        resizePaper()
-        let minScale = min(fit, bounds.height / paper.bounds.height)
-        if minimumZoomScale != minScale { minimumZoomScale = minScale }
+        let inkBottom = ink.drawing.bounds.isNull ? 0 : ink.drawing.bounds.maxY + 80
+        let viewportHeight = bounds.height / fit
+        paperSize = CGSize(width: controller.paperWidth,
+                           height: max(1400, contentHeight + 800, inkBottom, viewportHeight))
+        paper.bounds = CGRect(origin: .zero, size: paperSize)
+        grid.frame = paper.bounds
+        web.frame = CGRect(x: 20, y: 20, width: controller.paperWidth - 40, height: max(1, contentHeight))
+
+        let minScale = min(fit, bounds.height / paperSize.height)
+        if ink.minimumZoomScale != minScale { ink.minimumZoomScale = minScale }
         let maximum = max(3, fit * 4)
-        if maximumZoomScale != maximum { maximumZoomScale = maximum }
+        if ink.maximumZoomScale != maximum { ink.maximumZoomScale = maximum }
         if needsInitialScale {
-            setZoomScale(fit, animated: false)
-            contentOffset = .zero
+            // PKCanvasView receives logical paper dimensions before fitting.
+            ink.setZoomScale(1, animated: false)
+            ink.contentSize = paperSize
+            ink.setZoomScale(fit, animated: false)
+            ink.contentSize = scaledPaperSize
+            ink.contentOffset = .zero
             needsInitialScale = false
-        } else if viewportChanged {
-            // Resizing the answer panel or rotating does not reflow the sheet.
-            // Keep the same paper coordinates under every existing stroke.
-            let newScale = wasAtFitWidth ? fit : min(max(oldScale, minScale), maximumZoomScale)
-            setZoomScale(newScale, animated: false)
-            let desired = CGPoint(x: oldCenter.x * newScale - bounds.width / 2,
-                                  y: oldCenter.y * newScale - bounds.height / 2)
-            contentOffset = CGPoint(x: min(max(0, desired.x), max(0, contentSize.width - bounds.width)),
-                                    y: min(max(0, desired.y), max(0, contentSize.height - bounds.height)))
+        } else {
+            let scale = viewportChanged && fittedBeforeResize ? fit : min(max(oldScale, minScale), maximum)
+            ink.setZoomScale(scale, animated: false)
+            ink.contentSize = scaledPaperSize
+            if viewportChanged {
+                let desired = CGPoint(x: oldCenter.x * scale - bounds.width / 2,
+                                      y: oldCenter.y * scale - bounds.height / 2)
+                ink.contentOffset = CGPoint(x: min(max(0, desired.x), max(0, ink.contentSize.width - bounds.width)),
+                                            y: min(max(0, desired.y), max(0, ink.contentSize.height - bounds.height)))
+            }
         }
         previousViewport = bounds.size
-        wasAtFitWidth = abs(zoomScale - fit) < 0.005
+        wasAtFitWidth = abs(ink.zoomScale - fit) < 0.005
     }
 
-    private func resizePaper() {
-        let inkBottom = ink.drawing.bounds.isNull ? 0 : ink.drawing.bounds.maxY + 80
-        // In portrait/split view a paper fitted to its narrow width must still
-        // cover the entire visible height, including the area below the text.
-        let viewportHeight = bounds.height * controller.paperWidth / max(1, bounds.width)
-        let height = max(1400, contentHeight + 800, inkBottom, viewportHeight)
-        let size = CGSize(width: controller.paperWidth, height: height)
-        if paper.bounds.size != size { paper.bounds.size = size }
-        if paper.frame.origin != .zero { paper.frame.origin = .zero }
-        if grid.frame != paper.bounds { grid.frame = paper.bounds }
-        let textFrame = CGRect(x: 20, y: 20, width: controller.paperWidth - 40, height: max(1, contentHeight))
-        if web.frame != textFrame { web.frame = textFrame }
-        let inkResized = ink.frame != paper.bounds || ink.contentSize != size
-        if ink.frame != paper.bounds { ink.frame = paper.bounds }
-        if ink.contentSize != size { ink.contentSize = size }
-        if inkResized {
-            ink.setNeedsLayout()
-            ink.layoutIfNeeded()
-        }
-        let scrollSize = CGSize(width: size.width * zoomScale, height: size.height * zoomScale)
-        if contentSize != scrollSize { contentSize = scrollSize }
+    private var scaledPaperSize: CGSize {
+        CGSize(width: paperSize.width * ink.zoomScale, height: paperSize.height * ink.zoomScale)
     }
 
-    func viewForZooming(in scrollView: UIScrollView) -> UIView? { paper }
+    private func synchronizePaper() {
+        guard paperSize.width > 0 else { return }
+        paper.transform = CGAffineTransform(scaleX: ink.zoomScale, y: ink.zoomScale)
+        paper.frame.origin = CGPoint(x: -ink.contentOffset.x, y: -ink.contentOffset.y)
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { synchronizePaper() }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
-        wasAtFitWidth = abs(zoomScale - bounds.width / controller.paperWidth) < 0.005
+        if !layingOut { wasAtFitWidth = abs(ink.zoomScale - bounds.width / controller.paperWidth) < 0.005 }
+        synchronizePaper()
+    }
+
+    func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+        controller.canvasViewDrawingDidChange(canvasView)
+    }
+
+    func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+        controller.canvasViewDidEndUsingTool(canvasView)
+        setNeedsLayout()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -327,18 +332,6 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
             self.setNeedsLayout()
         }
     }
-}
-
-private final class WorksheetInkView: PKCanvasView {
-    #if DEBUG
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let hit = super.hitTest(point, with: event)
-        if event?.type == .touches && point.y > bounds.height * 0.7 {
-            print("Ink hit \(accessibilityIdentifier ?? ""): point=\(point), bounds=\(bounds), content=\(contentSize), offset=\(contentOffset), drawingView=\(String(describing: drawingGestureRecognizer.view?.bounds)), hit=\(String(describing: hit.map { type(of: $0) }))")
-        }
-        return hit
-    }
-    #endif
 }
 
 private final class WorksheetGrid: UIView {

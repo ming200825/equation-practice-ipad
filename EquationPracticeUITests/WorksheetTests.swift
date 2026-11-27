@@ -49,11 +49,7 @@ final class WorksheetTests: XCTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         let portraitLayout = NSPredicate { _, _ in app.frame.height > app.frame.width && question.frame.height > question.frame.width }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: portraitLayout, object: nil)], timeout: 10), .completed)
-        let questionInk = app.descendants(matching: .any).matching(identifier: "questionInk").firstMatch
-        let answerInk = app.descendants(matching: .any).matching(identifier: "answerInk").firstMatch
-        print("Portrait frames: question=\(question.frame), ink=\(questionInk.frame), answer=\(answer.frame), ink=\(answerInk.frame)")
-        XCTAssertGreaterThanOrEqual(questionInk.frame.maxY, question.frame.maxY - 1)
-        XCTAssertGreaterThanOrEqual(answerInk.frame.maxY, answer.frame.maxY - 1)
+        print("Portrait native canvas frames: question=\(question.frame), answer=\(answer.frame)")
         stroke(question, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.60, dy: 0.93))
         stroke(answer, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.65, dy: 0.93))
         capture("question-and-answer-portrait")
