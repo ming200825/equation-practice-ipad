@@ -163,7 +163,7 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
     private let paper = UIView()
     private let grid = WorksheetGrid()
     private let web: WKWebView
-    private let ink = PKCanvasView()
+    private let ink = WorksheetInkView()
     private var document = ""
     private var sheetRevision: UUID?
     private var loadingRevision: UUID?
@@ -209,7 +209,13 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
 
         ink.backgroundColor = .clear
         ink.isOpaque = false
-        ink.isScrollEnabled = false
+        // Keep PencilKit's scroll-view layout active when its paper grows.
+        // Only the outer worksheet handles gestures for moving/zooming.
+        ink.isScrollEnabled = true
+        ink.panGestureRecognizer.isEnabled = false
+        ink.pinchGestureRecognizer?.isEnabled = false
+        ink.alwaysBounceVertical = false
+        ink.alwaysBounceHorizontal = false
         ink.contentInsetAdjustmentBehavior = .never
         ink.minimumZoomScale = 1
         ink.maximumZoomScale = 1
@@ -321,6 +327,18 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
             self.setNeedsLayout()
         }
     }
+}
+
+private final class WorksheetInkView: PKCanvasView {
+    #if DEBUG
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        if event?.type == .touches && point.y > bounds.height * 0.7 {
+            print("Ink hit \(accessibilityIdentifier ?? ""): point=\(point), bounds=\(bounds), content=\(contentSize), offset=\(contentOffset), drawingView=\(String(describing: drawingGestureRecognizer.view?.bounds)), hit=\(String(describing: hit.map { type(of: $0) }))")
+        }
+        return hit
+    }
+    #endif
 }
 
 private final class WorksheetGrid: UIView {

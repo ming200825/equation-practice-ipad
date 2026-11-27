@@ -75,7 +75,8 @@ jobs:
             -parallel-testing-enabled NO \
             -derivedDataPath simulator-build \
             -resultBundlePath test-results/Worksheet.xcresult \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_ENABLE_EXPLICIT_MODULES=NO
       - name: Verify independent saved strokes
         run: |
           APP_DATA=$(xcrun simctl get_app_container "$SIMULATOR_ID" com.local.math.equationpractice data)
