@@ -25,7 +25,7 @@ struct PracticeView: View {
                 VStack(spacing: fullscreen ? 0 : 7) {
                     if !fullscreen { navigation(question) }
                     HStack(spacing: 0) {
-                            drawingToolbar(drawing)
+                        drawingToolbar(drawing)
                         VStack(spacing: 0) {
                             NativeWorksheet(controller: drawing, html: question.html, answerHTML: answerHTML)
                                 .clipped()
@@ -33,8 +33,8 @@ struct PracticeView: View {
                             pageControls(drawing)
                         }
                     }
-                        .background(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     footer(question)
                 }
                 .padding(fullscreen ? 0 : 10)
@@ -64,8 +64,8 @@ struct PracticeView: View {
                 ZStack {
                     Color.black.opacity(0.24).ignoresSafeArea()
                     VStack(spacing: 18) {
-                        Text("清空这张\(target.kind == .question ? "题目" : "答案")批注纸？").font(.headline)
-                        Text("只清除本页笔迹，题目、解析和其他页都会保留。")
+                        Text("清空本页笔迹？").font(.headline)
+                        Text("清除本页全部笔迹（含隐藏的答案批注），题目、解析和其他页保留。")
                             .font(.subheadline).foregroundStyle(.secondary)
                         HStack(spacing: 24) {
                             Button("取消") { clearTarget = nil }.buttonStyle(.bordered)
@@ -151,7 +151,7 @@ struct PracticeView: View {
         HStack(spacing: 10) {
             Button { controller.selectPage(controller.page - 1) } label: { Image(systemName: "chevron.left") }
                 .disabled(controller.page == 0).accessibilityLabel("上一张纸")
-            Text("\(controller.kind == .question ? "题目" : "答案")纸 \(controller.page + 1)/\(controller.pageCount)")
+            Text("批注纸 \(controller.page + 1)/\(controller.pageCount)")
             Button { controller.selectPage(controller.page + 1) } label: { Image(systemName: "chevron.right") }
                 .disabled(controller.page + 1 == controller.pageCount).accessibilityLabel("下一张纸")
             Spacer(minLength: 0)
