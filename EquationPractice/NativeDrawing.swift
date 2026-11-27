@@ -149,7 +149,9 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
 
     func flush() {
         pendingSave?.cancel(); pendingSave = nil
-        guard dirty, let canvas else { return }
+        // Do not commit a half-migrated page before the old question ink has
+        // been positioned below the typeset question. Old files stay intact.
+        guard dirty, pendingLegacy == nil, let canvas else { return }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try canvas.drawing.dataRepresentation().write(to: drawingURL, options: .atomic)
