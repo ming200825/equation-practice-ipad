@@ -77,22 +77,20 @@ jobs:
             -resultBundlePath test-results/Worksheet.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_ENABLE_EXPLICIT_MODULES=NO
-      - name: Verify independent saved strokes
+      - name: Verify shared-paper saved strokes
         run: |
           APP_DATA=$(xcrun simctl get_app_container "$SIMULATOR_ID" com.local.math.equationpractice data)
           cat > /tmp/verify-ink.swift <<'SWIFT'
           import Foundation
           import PencilKit
           import Darwin
-          var valid = true
-          for (kind, minimum) in [("question", 4), ("answer", 3)] {
-              let url = URL(fileURLWithPath: CommandLine.arguments[1])
-                  .appendingPathComponent("Library/Application Support/EquationWorksheets/\(kind)/q1-p0.drawing")
-              let drawing = try PKDrawing(data: Data(contentsOf: url))
-              print("\(kind): \(drawing.strokes.count) independently saved strokes; bounds=\(drawing.bounds)")
-              valid = valid && drawing.strokes.count >= minimum
-          }
-          if !valid { exit(1) }
+          let url = URL(fileURLWithPath: CommandLine.arguments[1])
+              .appendingPathComponent("Library/Application Support/EquationWorksheets/inline/q1-p0.drawing")
+          let drawing = try PKDrawing(data: Data(contentsOf: url))
+          let question = drawing.strokes.filter { $0.renderBounds.midX < 660 }.count
+          let answer = drawing.strokes.filter { $0.renderBounds.midX >= 660 }.count
+          print("Shared paper: \(drawing.strokes.count) saved strokes; question=\(question), answer=\(answer); bounds=\(drawing.bounds)")
+          if drawing.strokes.count < 9 || question < 6 || answer < 3 { exit(1) }
           SWIFT
           swift /tmp/verify-ink.swift "$APP_DATA"
       - name: Export simulator screenshots

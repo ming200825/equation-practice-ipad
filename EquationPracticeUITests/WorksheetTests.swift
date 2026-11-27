@@ -7,15 +7,18 @@ final class WorksheetTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()
         app.launch()
-        let question = app.descendants(matching: .any).matching(identifier: "questionWorksheet").firstMatch
-        XCTAssertTrue(question.waitForExistence(timeout: 15))
+        let sheet = app.descendants(matching: .any).matching(identifier: "questionWorksheet").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["退出全屏"].exists)
+        let originalFrame = sheet.frame
+        expectValue(sheet, "答案已隐藏")
 
-        // Touch strokes cross the question text, embedded diagram and blank paper.
-        stroke(question, from: CGVector(dx: 0.15, dy: 0.07), to: CGVector(dx: 0.40, dy: 0.12))
-        stroke(question, from: CGVector(dx: 0.81, dy: 0.05), to: CGVector(dx: 0.91, dy: 0.20))
-        stroke(question, from: CGVector(dx: 0.20, dy: 0.45), to: CGVector(dx: 0.50, dy: 0.52))
-        capture("question-landscape")
+        // All regions share one native canvas; the right margin is reserved.
+        stroke(sheet, from: CGVector(dx: 0.15, dy: 0.07), to: CGVector(dx: 0.40, dy: 0.12))
+        stroke(sheet, from: CGVector(dx: 0.51, dy: 0.05), to: CGVector(dx: 0.61, dy: 0.20))
+        stroke(sheet, from: CGVector(dx: 0.20, dy: 0.45), to: CGVector(dx: 0.50, dy: 0.52))
+        expectValue(sheet, "笔迹 3 笔")
+        capture("same-paper-hidden-landscape")
 
         app.buttons["toggleAnswer"].tap()
         let password = app.secureTextFields["answerPassword"]
@@ -24,47 +27,81 @@ final class WorksheetTests: XCTestCase {
         password.typeText("000000")
         app.buttons["unlockAnswer"].tap()
         XCTAssertTrue(app.staticTexts["密码不正确，请重新输入。"].waitForExistence(timeout: 10))
-        password.tap()
-        password.typeText("777777")
-        app.buttons["unlockAnswer"].tap()
+        unlock(app)
+        expectValue(sheet, "答案已显示")
+        XCTAssertEqual(sheet.frame, originalFrame, "Unlock must not resize the paper")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "answerWorksheet").firstMatch.exists)
+        stroke(sheet, from: CGVector(dx: 0.70, dy: 0.07), to: CGVector(dx: 0.94, dy: 0.12))
+        stroke(sheet, from: CGVector(dx: 0.72, dy: 0.55), to: CGVector(dx: 0.92, dy: 0.58))
+        expectValue(sheet, "笔迹 5 笔")
+        capture("same-paper-answer-landscape")
 
-        let answer = app.descendants(matching: .any).matching(identifier: "answerWorksheet").firstMatch
-        XCTAssertTrue(answer.waitForExistence(timeout: 10))
-        XCTAssertLessThanOrEqual(question.frame.maxX, answer.frame.minX + 2)
-        stroke(answer, from: CGVector(dx: 0.12, dy: 0.07), to: CGVector(dx: 0.68, dy: 0.12))
-        stroke(answer, from: CGVector(dx: 0.20, dy: 0.55), to: CGVector(dx: 0.70, dy: 0.58))
-        capture("question-and-answer-landscape")
+        // Locking hides the answer and its annotations, keeping all coordinates.
+        app.buttons["toggleAnswer"].tap()
+        expectValue(sheet, "答案已隐藏")
+        XCTAssertEqual(sheet.frame, originalFrame)
+        expectValue(sheet, "笔迹 5 笔")
+        capture("same-paper-relocked")
+        app.buttons["toggleAnswer"].tap()
+        unlock(app)
+        expectValue(sheet, "答案已显示")
+        expectValue(sheet, "笔迹 5 笔")
 
-        // Hiding/reopening must lock the solution again, without losing its ink.
-        app.buttons["toggleAnswer"].tap()
-        app.buttons["toggleAnswer"].tap()
-        XCTAssertTrue(password.waitForExistence(timeout: 5))
-        XCTAssertFalse(answer.exists)
-        password.tap()
-        password.typeText("777777")
-        app.buttons["unlockAnswer"].tap()
-        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        // A pinch moves and magnifies the viewport. New ink must still work.
+        sheet.pinch(withScale: 1.8, velocity: 1)
+        let zoomed = NSPredicate { _, _ in
+            !(sheet.value as? String ?? "").contains("缩放 100%")
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: zoomed, object: nil)], timeout: 5), .completed)
+        stroke(sheet, from: CGVector(dx: 0.10, dy: 0.60), to: CGVector(dx: 0.26, dy: 0.66))
+        expectValue(sheet, "笔迹 6 笔")
+        capture("writing-after-pinch")
+        app.buttons["resetView"].tap()
+        expectValue(sheet, "缩放 100%")
+        stroke(sheet, from: CGVector(dx: 0.20, dy: 0.65), to: CGVector(dx: 0.45, dy: 0.69))
+        expectValue(sheet, "笔迹 7 笔")
+        capture("reset-view")
 
         XCUIDevice.shared.orientation = .portrait
-        XCTAssertTrue(question.waitForExistence(timeout: 5))
-        let portraitLayout = NSPredicate { _, _ in app.frame.height > app.frame.width && question.frame.height > question.frame.width }
+        let portraitLayout = NSPredicate { _, _ in app.frame.height > app.frame.width && sheet.frame.height > sheet.frame.width }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: portraitLayout, object: nil)], timeout: 10), .completed)
-        print("Portrait native canvas frames: question=\(question.frame), answer=\(answer.frame)")
-        stroke(question, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.60, dy: 0.93))
-        stroke(answer, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.65, dy: 0.93))
-        capture("question-and-answer-portrait")
+        app.buttons["resetView"].tap()
+        stroke(sheet, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.60, dy: 0.93))
+        stroke(sheet, from: CGVector(dx: 0.72, dy: 0.90), to: CGVector(dx: 0.95, dy: 0.93))
+        expectValue(sheet, "笔迹 9 笔")
+        capture("same-paper-portrait-bottom-ink")
         app.buttons["下一题"].tap()
-        XCTAssertFalse(answer.exists)
+        expectValue(sheet, "答案已隐藏")
         app.buttons["上一题"].tap()
-        capture("saved-question-portrait")
-        app.terminate() // Both controllers already flushed on page changes.
+        expectValue(sheet, "笔迹 9 笔")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15))
+        expectValue(sheet, "答案已隐藏")
+        expectValue(sheet, "笔迹 9 笔")
+        capture("restored-paper")
+        app.terminate()
+    }
+
+    @MainActor
+    private func unlock(_ app: XCUIApplication) {
+        let password = app.secureTextFields["answerPassword"]
+        XCTAssertTrue(password.waitForExistence(timeout: 5))
+        password.tap()
+        password.typeText("777777")
+        app.buttons["unlockAnswer"].tap()
+    }
+
+    @MainActor
+    private func expectValue(_ element: XCUIElement, _ text: String) {
+        let predicate = NSPredicate { _, _ in (element.value as? String ?? "").contains(text) }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: 10), .completed, "Expected \(text); got \(element.value ?? "nil")")
     }
 
     @MainActor
     private func stroke(_ sheet: XCUIElement, from: CGVector, to: CGVector) {
         let frame = sheet.frame
         let origin = XCUIApplication().coordinate(withNormalizedOffset: .zero)
-        print("Drawing within \(sheet.identifier): \(frame)")
         origin.withOffset(CGVector(dx: frame.minX + frame.width * from.dx, dy: frame.minY + frame.height * from.dy))
             .press(forDuration: 0.05, thenDragTo:
                 origin.withOffset(CGVector(dx: frame.minX + frame.width * to.dx, dy: frame.minY + frame.height * to.dy)))

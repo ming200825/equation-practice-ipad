@@ -15,6 +15,7 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
     @Published var pageCount = 1
     @Published var saveError: String?
     @Published private(set) var revision = UUID()
+    @Published private(set) var viewReset = UUID()
 
     let kind: SheetKind
     var paperWidth: CGFloat { kind == .question ? 1000 : 760 }
@@ -34,7 +35,7 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     }
     private var directory: URL {
-        supportDirectory.appendingPathComponent("EquationWorksheets/\(kind.rawValue)", isDirectory: true)
+        supportDirectory.appendingPathComponent("EquationWorksheets/inline", isDirectory: true)
     }
     private var drawingURL: URL { directory.appendingPathComponent("q\(questionID)-p\(page).drawing") }
     private var pageCountKey: String {
@@ -45,7 +46,8 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
         flush()
         questionID = id
         page = 0
-        pageCount = max(1, UserDefaults.standard.integer(forKey: pageCountKey))
+        pageCount = max(1, UserDefaults.standard.integer(forKey: pageCountKey),
+                        UserDefaults.standard.integer(forKey: "answer-pages-\(id)"))
         loadPage()
     }
 
@@ -73,20 +75,34 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
     private func restoreDrawing() {
         guard let canvas else { return }
         isLoading = true
+        dirty = false
         pendingLegacy = nil
         if let data = try? Data(contentsOf: drawingURL), let saved = try? PKDrawing(data: data) {
             canvas.drawing = saved
         } else {
-            canvas.drawing = PKDrawing()
-            if kind == .question {
+            // Upgrade copies both old papers into fixed regions of one paper.
+            // Source drawings remain untouched, including pages not yet opened.
+            let oldQuestion = supportDirectory.appendingPathComponent("EquationWorksheets/question/q\(questionID)-p\(page).drawing")
+            let oldAnswer = supportDirectory.appendingPathComponent("EquationWorksheets/answer/q\(questionID)-p\(page).drawing")
+            var strokes: [PKStroke] = []
+            if let data = try? Data(contentsOf: oldQuestion), let saved = try? PKDrawing(data: data) {
+                strokes += saved.transformed(using: CGAffineTransform(scaleX: 0.65, y: 0.65)).strokes
+            } else {
                 let legacyURL = supportDirectory.appendingPathComponent("EquationDrawings/q\(questionID)-p\(page).drawing")
                 if let data = try? Data(contentsOf: legacyURL), let saved = try? PKDrawing(data: data) {
                     pendingLegacy = saved
                 }
             }
+            if let data = try? Data(contentsOf: oldAnswer), let saved = try? PKDrawing(data: data) {
+                strokes += saved.transformed(using: CGAffineTransform(scaleX: 0.42, y: 0.42))
+                    .transformed(using: CGAffineTransform(translationX: 670, y: 0)).strokes
+            }
+            canvas.drawing = PKDrawing(strokes: strokes)
+            dirty = !strokes.isEmpty
         }
         canvas.undoManager?.removeAllActions()
-        isLoading = false; dirty = false
+        isLoading = false
+        if dirty { flush() }
     }
 
     // Keep old files untouched; place their strokes below the new question once
@@ -95,11 +111,12 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
         guard let legacy = pendingLegacy, let canvas else { return }
         pendingLegacy = nil
         let oldWidth = max(1600, legacy.bounds.isNull ? 0 : legacy.bounds.maxX + 24)
-        let scale = (paperWidth - 40) / oldWidth
+        let scale = (650 - 26) / oldWidth
         isLoading = true
-        canvas.drawing = legacy
+        let migrated = legacy
             .transformed(using: CGAffineTransform(scaleX: scale, y: scale))
-            .transformed(using: CGAffineTransform(translationX: 20, y: contentBottom + 24))
+            .transformed(using: CGAffineTransform(translationX: 13, y: contentBottom + 24))
+        canvas.drawing = PKDrawing(strokes: canvas.drawing.strokes + migrated.strokes)
         isLoading = false
         dirty = true
         flush()
@@ -122,6 +139,7 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
 
     func undo() { canvas?.undoManager?.undo(); scheduleSave() }
     func redo() { canvas?.undoManager?.redo(); scheduleSave() }
+    func resetView() { viewReset = UUID() }
     func clear() {
         pendingLegacy = nil
         canvas?.drawing = PKDrawing()
@@ -147,13 +165,14 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
 struct NativeWorksheet: UIViewRepresentable {
     @ObservedObject var controller: DrawingController
     let html: String
+    let answerHTML: String?
 
     func makeUIView(context: Context) -> WorksheetView {
         WorksheetView(controller: controller)
     }
 
     func updateUIView(_ view: WorksheetView, context: Context) {
-        view.configure(html: html)
+        view.configure(html: html, answerHTML: answerHTML)
     }
 }
 
@@ -163,8 +182,15 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     private let paper = UIView()
     private let grid = WorksheetGrid()
     private let web: WKWebView
-    private let ink = PKCanvasView()
+    private let answerWeb: WKWebView
+    private let ink = WorksheetCanvas()
+    private let lockedCover = UIView()
+    private let lockedLabel = UILabel()
+    private let divider = UIView()
     private var document = ""
+    private var answerDocument = ""
+    private var resetRevision: UUID?
+    private var answerVisible = false
     private var sheetRevision: UUID?
     private var loadingRevision: UUID?
     private var navigation: WKNavigation?
@@ -174,12 +200,16 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     private var previousViewport = CGSize.zero
     private var wasAtFitWidth = true
     private var layingOut = false
+    private var usingTool = false
 
     init(controller: DrawingController) {
         self.controller = controller
         let config = WKWebViewConfiguration()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         web = WKWebView(frame: .zero, configuration: config)
+        let answerConfig = WKWebViewConfiguration()
+        answerConfig.defaultWebpagePreferences.allowsContentJavaScript = false
+        answerWeb = WKWebView(frame: .zero, configuration: answerConfig)
         super.init(frame: .zero)
         clipsToBounds = true
         backgroundColor = .white
@@ -199,6 +229,16 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.allowsLinkPreview = false
         paper.addSubview(web)
+        answerWeb.isOpaque = false
+        answerWeb.backgroundColor = .clear
+        answerWeb.scrollView.backgroundColor = .clear
+        answerWeb.isUserInteractionEnabled = false
+        answerWeb.scrollView.isScrollEnabled = false
+        answerWeb.scrollView.contentInsetAdjustmentBehavior = .never
+        answerWeb.allowsLinkPreview = false
+        paper.addSubview(answerWeb)
+        divider.backgroundColor = UIColor(white: 0.86, alpha: 1)
+        paper.addSubview(divider)
 
         ink.backgroundColor = .clear
         ink.isOpaque = false
@@ -212,12 +252,22 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         ink.accessibilityLabel = controller.kind == .question ? "题目批注纸" : "答案批注纸"
         ink.accessibilityHint = "单指或笔书写，双指移动和缩放"
         addSubview(ink)
+        // This cover hides both the solution and its ink, without replacing or
+        // resizing the shared native canvas. Gestures still reach PencilKit.
+        lockedCover.backgroundColor = UIColor(red: 0.97, green: 0.98, blue: 0.96, alpha: 1)
+        lockedCover.isUserInteractionEnabled = false
+        lockedLabel.text = "答案已隐藏"
+        lockedLabel.font = .systemFont(ofSize: 16)
+        lockedLabel.textColor = .secondaryLabel
+        lockedLabel.accessibilityIdentifier = "answerHidden"
+        lockedCover.addSubview(lockedLabel)
+        addSubview(lockedCover)
         controller.attach(ink)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(html: String) {
+    func configure(html: String, answerHTML: String?) {
         ink.drawingPolicy = controller.pencilOnly ? .pencilOnly : .anyInput
         ink.panGestureRecognizer.minimumNumberOfTouches = 2
         if controller.erasing {
@@ -226,6 +276,19 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
             ink.tool = PKInkingTool(.pen, color: controller.color, width: controller.width)
         }
         grid.isHidden = !controller.grid
+        answerVisible = answerHTML != nil
+        ink.answerUnlocked = answerVisible
+        lockedCover.isHidden = answerVisible
+        let newAnswer = answerHTML.map { HTMLView.document(html: $0, fontSize: 30, worksheet: true) } ?? ""
+        if answerDocument != newAnswer {
+            answerDocument = newAnswer
+            answerWeb.loadHTMLString(newAnswer, baseURL: nil)
+        }
+        answerWeb.isHidden = !answerVisible
+        if resetRevision != controller.viewReset {
+            resetRevision = controller.viewReset
+            needsInitialScale = true
+        }
         let changedSheet = sheetRevision != controller.revision
         if changedSheet {
             sheetRevision = controller.revision
@@ -239,7 +302,7 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
             navigation = web.loadHTMLString(newDocument, baseURL: nil)
         } else if changedSheet {
             loadingRevision = controller.revision
-            if !web.isLoading { controller.preparePaper(contentBottom: contentHeight + 20) }
+            if !web.isLoading { controller.preparePaper(contentBottom: (contentHeight + 20) * 0.65) }
         }
         setNeedsLayout()
     }
@@ -260,13 +323,22 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         let fit = bounds.width / controller.paperWidth
         let inkBottom = ink.drawing.bounds.isNull ? 0 : ink.drawing.bounds.maxY + 80
         let viewportHeight = bounds.height / fit
+        // The reserved right margin and paper extent do not depend on unlocking.
         paperSize = CGSize(width: controller.paperWidth,
-                           height: max(1400, contentHeight + 800, inkBottom, viewportHeight))
+                           height: max(6000, contentHeight * 0.65 + 800, inkBottom, viewportHeight))
         paper.bounds = CGRect(origin: .zero, size: paperSize)
         grid.frame = paper.bounds
-        web.frame = CGRect(x: 20, y: 20, width: controller.paperWidth - 40, height: max(1, contentHeight))
+        web.transform = .identity
+        web.frame = CGRect(x: 0, y: 0, width: 960, height: max(1, contentHeight))
+        web.transform = CGAffineTransform(scaleX: 0.65, y: 0.65)
+        web.frame.origin = CGPoint(x: 13, y: 13)
+        answerWeb.transform = .identity
+        answerWeb.frame = CGRect(x: 0, y: 0, width: 720, height: paperSize.height / 0.42 - 40)
+        answerWeb.transform = CGAffineTransform(scaleX: 0.42, y: 0.42)
+        answerWeb.frame.origin = CGPoint(x: 678.4, y: 8.4)
+        divider.frame = CGRect(x: 660, y: 0, width: 1, height: paperSize.height)
 
-        let minScale = min(fit, bounds.height / paperSize.height)
+        let minScale = fit * 0.5
         if ink.minimumZoomScale != minScale { ink.minimumZoomScale = minScale }
         let maximum = max(3, fit * 4)
         if ink.maximumZoomScale != maximum { ink.maximumZoomScale = maximum }
@@ -280,7 +352,7 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
             needsInitialScale = false
         } else {
             let scale = viewportChanged && fittedBeforeResize ? fit : min(max(oldScale, minScale), maximum)
-            ink.setZoomScale(scale, animated: false)
+            if abs(ink.zoomScale - scale) > 0.0001 { ink.setZoomScale(scale, animated: false) }
             ink.contentSize = scaledPaperSize
             if viewportChanged {
                 let desired = CGPoint(x: oldCenter.x * scale - bounds.width / 2,
@@ -301,20 +373,63 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         guard paperSize.width > 0 else { return }
         paper.transform = CGAffineTransform(scaleX: ink.zoomScale, y: ink.zoomScale)
         paper.frame.origin = CGPoint(x: -ink.contentOffset.x, y: -ink.contentOffset.y)
+        lockedCover.frame = CGRect(x: 660 * ink.zoomScale - ink.contentOffset.x,
+                                   y: -ink.contentOffset.y,
+                                   width: 340 * ink.zoomScale, height: paperSize.height * ink.zoomScale)
+        lockedLabel.frame = CGRect(x: 16 * ink.zoomScale, y: 16 * ink.zoomScale,
+                                   width: 280 * ink.zoomScale, height: 30 * ink.zoomScale)
+        updateAccessibility()
+    }
+
+    private func updateAccessibility() {
+        let percent = Int((ink.zoomScale / max(bounds.width / controller.paperWidth, 0.01) * 100).rounded())
+        ink.accessibilityValue = "\(answerVisible ? "答案已显示" : "答案已隐藏")，缩放 \(percent)%，笔迹 \(ink.drawing.strokes.count) 笔"
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { synchronizePaper() }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
-        if !layingOut { wasAtFitWidth = abs(ink.zoomScale - bounds.width / controller.paperWidth) < 0.005 }
+        if !layingOut {
+            wasAtFitWidth = abs(ink.zoomScale - bounds.width / controller.paperWidth) < 0.005
+            // Keep the native drawable extent in sync throughout zoom, rather
+            // than updating only the visible HTML background.
+            ink.contentSize = scaledPaperSize
+        }
         synchronizePaper()
+    }
+
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        finishViewportGesture()
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { finishViewportGesture() }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { finishViewportGesture() }
+
+    private func finishViewportGesture() {
+        ink.contentSize = scaledPaperSize
+        // Clear a cancelled drawing recognizer after a two-finger gesture, so
+        // the next capacitive-pen stroke starts a fresh native drawing gesture.
+        if !usingTool {
+            ink.drawingGestureRecognizer.isEnabled = false
+            ink.drawingGestureRecognizer.isEnabled = true
+        }
+        ink.setNeedsLayout()
+        ink.setNeedsDisplay()
+        setNeedsLayout()
     }
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         controller.canvasViewDrawingDidChange(canvasView)
+        updateAccessibility()
     }
 
+    func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) { usingTool = true }
+
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+        usingTool = false
         controller.canvasViewDidEndUsingTool(canvasView)
         setNeedsLayout()
     }
@@ -328,9 +443,22 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
                   self.controller.revision == expectedRevision,
                   let height = value as? NSNumber else { return }
             self.contentHeight = max(1, ceil(CGFloat(truncating: height)))
-            self.controller.preparePaper(contentBottom: self.contentHeight + 20)
+            self.controller.preparePaper(contentBottom: (self.contentHeight + 20) * 0.65)
             self.setNeedsLayout()
         }
+    }
+}
+
+private final class WorksheetCanvas: PKCanvasView {
+    var answerUnlocked = false
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === drawingGestureRecognizer && !answerUnlocked {
+            let point = gestureRecognizer.location(in: self)
+            // UIScrollView coordinates already include its content offset.
+            if point.x / max(zoomScale, 0.01) >= 660 { return false }
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 }
 

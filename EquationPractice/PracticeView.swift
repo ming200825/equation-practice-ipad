@@ -5,7 +5,6 @@ import UIKit
 struct PracticeView: View {
     @StateObject private var store = QuestionStore()
     @StateObject private var drawing = DrawingController()
-    @StateObject private var answerDrawing = DrawingController(kind: .answer)
     @Environment(\.scenePhase) private var scenePhase
     @State private var fullscreen = true
     @State private var showAnswer = false
@@ -21,26 +20,19 @@ struct PracticeView: View {
     private let background = Color(red: 0.96, green: 0.96, blue: 0.94)
 
     var body: some View {
-        GeometryReader { geometry in
+        GeometryReader { _ in
             if let question = store.current {
                 VStack(spacing: fullscreen ? 0 : 7) {
                     if !fullscreen { navigation(question) }
-                    HStack(alignment: .top, spacing: fullscreen ? 1 : 10) {
                         VStack(spacing: 0) {
                             drawingToolbar(drawing)
-                            NativeWorksheet(controller: drawing, html: question.html)
+                            NativeWorksheet(controller: drawing, html: question.html, answerHTML: answerHTML)
                                 .clipped()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             pageControls(drawing)
                         }
                         .background(.white)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if showAnswer {
-                            answerPanel
-                                .frame(width: max(300, min(460, geometry.size.width * 0.42)))
-                                .frame(maxHeight: .infinity)
-                        }
-                    }
                     footer(question)
                 }
                 .padding(fullscreen ? 0 : 10)
@@ -49,23 +41,23 @@ struct PracticeView: View {
             }
         }
         .background(background)
+        .ignoresSafeArea(.keyboard)
         .tint(green)
         .statusBarHidden(fullscreen)
         .persistentSystemOverlays(fullscreen ? .hidden : .automatic)
         .onAppear {
             drawing.load(question: store.current?.id ?? 1)
-            answerDrawing.load(question: store.current?.id ?? 1)
         }
         .onChange(of: store.index) { _, _ in
             resetAnswer(); showAnswer = false; copied = false; clearTarget = nil
             drawing.load(question: store.current?.id ?? 1)
-            answerDrawing.load(question: store.current?.id ?? 1)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { drawing.flush(); answerDrawing.flush() }
+            if phase != .active { drawing.flush() }
         }
-        .onDisappear { drawing.flush(); answerDrawing.flush() }
+        .onDisappear { drawing.flush() }
         .overlay {
+            if showAnswer && answerHTML == nil { answerPasswordPrompt }
             if let target = clearTarget {
                 ZStack {
                     Color.black.opacity(0.24).ignoresSafeArea()
@@ -119,6 +111,8 @@ struct PracticeView: View {
                 } label: { Image(systemName: "lineweight") }.accessibilityLabel("笔画粗细")
                 Button { controller.undo() } label: { Image(systemName: "arrow.uturn.backward") }.accessibilityLabel("撤销")
                 Button { controller.redo() } label: { Image(systemName: "arrow.uturn.forward") }.accessibilityLabel("重做")
+                Button { controller.resetView() } label: { Image(systemName: "arrow.counterclockwise.circle") }
+                    .accessibilityLabel("重置视图").accessibilityIdentifier("resetView")
                 Menu {
                     Button { controller.grid.toggle() } label: {
                         Label(controller.grid ? "隐藏方格" : "显示方格", systemImage: "square.grid.3x3")
@@ -196,18 +190,12 @@ struct PracticeView: View {
         .background(.white)
     }
 
-    private var answerPanel: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let html = answerHTML {
-                drawingToolbar(answerDrawing)
-                NativeWorksheet(controller: answerDrawing, html: html)
-                    .clipped()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                pageControls(answerDrawing)
-            } else {
+    private var answerPasswordPrompt: some View {
+        ZStack {
+            Color.black.opacity(0.24).ignoresSafeArea()
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("答案与解析批注纸").font(.headline)
-                    Text("输入密码，解锁这一题的答案。解锁后可在解析文字和图片上直接批注。")
+                    Text("查看本题答案").font(.headline)
+                    Text("输入密码后，答案会显示在同一张纸的右侧。")
                         .font(.caption).foregroundStyle(.secondary)
                     SecureField("查看密码", text: $password)
                         .accessibilityIdentifier("answerPassword")
@@ -217,17 +205,18 @@ struct PracticeView: View {
                     Button(unlocking ? "正在解锁…" : "解锁本题答案", action: unlock)
                         .accessibilityIdentifier("unlockAnswer")
                         .buttonStyle(.borderedProminent).disabled(unlocking || password.isEmpty)
-                    Text("切换题目后会重新锁定。\n题目纸和答案纸分别保存笔迹。")
+                    Text("答案文字、图片都可以批注。隐藏答案不会移动纸张或笔迹。")
                         .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                }.padding(16)
-            }
+                    Button("取消") { resetAnswer(); showAnswer = false }
+                        .frame(maxWidth: .infinity)
+                }.padding(24).frame(maxWidth: 380)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                    .padding(20)
         }
-        .background(.white)
     }
 
     private func resetAnswer() {
-        answerDrawing.flush()
+        drawing.flush()
         unlockAttempt = UUID(); answerHTML = nil; password = ""; passwordError = ""; unlocking = false
     }
 
