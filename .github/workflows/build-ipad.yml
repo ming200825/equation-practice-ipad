@@ -54,3 +54,51 @@ jobs:
           path: dist/EquationPractice-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
+  worksheet-check:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select iPad simulator
+        run: |
+          DEVICE=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for group in d["devices"].values() for x in group if "iPad" in x["name"]))')
+          echo "SIMULATOR_ID=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+      - name: Exercise full-page question and answer ink
+        run: |
+          xcodebuild test \
+            -project EquationPractice.xcodeproj \
+            -scheme EquationPractice \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -parallel-testing-enabled NO \
+            -derivedDataPath simulator-build \
+            -resultBundlePath test-results/Worksheet.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Verify independent saved strokes
+        run: |
+          APP_DATA=$(xcrun simctl get_app_container "$SIMULATOR_ID" com.local.math.equationpractice data)
+          cat > /tmp/verify-ink.swift <<'SWIFT'
+          import Foundation
+          import PencilKit
+          for (kind, minimum) in [("question", 3), ("answer", 2)] {
+              let url = URL(fileURLWithPath: CommandLine.arguments[1])
+                  .appendingPathComponent("Library/Application Support/EquationWorksheets/\(kind)/q1-p0.drawing")
+              let drawing = try PKDrawing(data: Data(contentsOf: url))
+              precondition(drawing.strokes.count >= minimum, "Missing saved \(kind) strokes")
+              print("\(kind): \(drawing.strokes.count) independently saved strokes")
+          }
+          SWIFT
+          swift /tmp/verify-ink.swift "$APP_DATA"
+      - name: Export simulator screenshots
+        if: always()
+        run: |
+          mkdir -p test-results/screenshots
+          xcrun xcresulttool export attachments --path test-results/Worksheet.xcresult --output-path test-results/screenshots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Worksheet-simulator-check
+          path: test-results/
+          retention-days: 14

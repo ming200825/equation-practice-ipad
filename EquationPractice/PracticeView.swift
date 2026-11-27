@@ -5,14 +5,16 @@ import UIKit
 struct PracticeView: View {
     @StateObject private var store = QuestionStore()
     @StateObject private var drawing = DrawingController()
+    @StateObject private var answerDrawing = DrawingController(kind: .answer)
     @Environment(\.scenePhase) private var scenePhase
+    @State private var fullscreen = true
     @State private var showAnswer = false
     @State private var answerHTML: String?
     @State private var password = ""
     @State private var passwordError = ""
     @State private var unlocking = false
     @State private var unlockAttempt = UUID()
-    @State private var confirmClear = false
+    @State private var clearTarget: DrawingController?
     @State private var copied = false
 
     private let green = Color(red: 0.09, green: 0.42, blue: 0.36)
@@ -21,53 +23,151 @@ struct PracticeView: View {
     var body: some View {
         GeometryReader { geometry in
             if let question = store.current {
-                VStack(spacing: 7) {
-                    navigation(question)
-                    HStack(alignment: .top, spacing: 10) {
-                        VStack(spacing: 8) {
-                            questionCard(question)
-                                .frame(height: max(125, min(220, geometry.size.height * 0.29)))
-                            drawingCard(question)
-                            footer
+                VStack(spacing: fullscreen ? 0 : 7) {
+                    if !fullscreen { navigation(question) }
+                    HStack(alignment: .top, spacing: fullscreen ? 1 : 10) {
+                        VStack(spacing: 0) {
+                            drawingToolbar(drawing)
+                            NativeWorksheet(controller: drawing, html: question.html)
+                                .clipped()
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            pageControls(drawing)
                         }
+                        .background(.white)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         if showAnswer {
                             answerPanel
-                                .frame(width: max(230, min(310, geometry.size.width * 0.31)))
+                                .frame(width: max(300, min(460, geometry.size.width * 0.42)))
                                 .frame(maxHeight: .infinity)
                         }
                     }
+                    footer(question)
                 }
-                .padding(10)
+                .padding(fullscreen ? 0 : 10)
             } else {
                 ContentUnavailableView("题库暂不可用", systemImage: "exclamationmark.triangle", description: Text(store.loadError ?? "正在载入题目"))
             }
         }
         .background(background)
         .tint(green)
-        .onAppear { drawing.load(question: store.current?.id ?? 1) }
-        .onChange(of: store.index) { _, _ in
+        .statusBarHidden(fullscreen)
+        .persistentSystemOverlays(fullscreen ? .hidden : .automatic)
+        .onAppear {
             drawing.load(question: store.current?.id ?? 1)
-            resetAnswer(); showAnswer = false; copied = false
+            answerDrawing.load(question: store.current?.id ?? 1)
+        }
+        .onChange(of: store.index) { _, _ in
+            resetAnswer(); showAnswer = false; copied = false; clearTarget = nil
+            drawing.load(question: store.current?.id ?? 1)
+            answerDrawing.load(question: store.current?.id ?? 1)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { drawing.flush() }
+            if phase != .active { drawing.flush(); answerDrawing.flush() }
         }
-        .confirmationDialog("清空当前答题纸？其他页和其他题会保留。", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("清空当前页", role: .destructive) { drawing.clear() }
+        .onDisappear { drawing.flush(); answerDrawing.flush() }
+        .overlay {
+            if let target = clearTarget {
+                ZStack {
+                    Color.black.opacity(0.24).ignoresSafeArea()
+                    VStack(spacing: 18) {
+                        Text("清空这张\(target.kind == .question ? "题目" : "答案")批注纸？").font(.headline)
+                        Text("只清除本页笔迹，题目、解析和其他页都会保留。")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        HStack(spacing: 24) {
+                            Button("取消") { clearTarget = nil }.buttonStyle(.bordered)
+                            Button("清空笔迹", role: .destructive) { target.clear(); clearTarget = nil }
+                                .buttonStyle(.borderedProminent).tint(.red)
+                        }
+                    }
+                    .padding(24).frame(maxWidth: 390)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                    .padding(20)
+                }
+            }
         }
     }
 
     private func navigation(_ question: Question) -> some View {
-        HStack(spacing: 14) {
-            Label("方程练习室", systemImage: "function")
-                .font(.system(size: 15, weight: .semibold))
-            Picker("类型", selection: Binding(get: { question.category }, set: { category in
-                if let index = store.questions.firstIndex(where: { $0.category == category }) { store.go(to: index) }
-            })) {
-                ForEach(store.categories, id: \.self) { Text($0).tag($0) }
+        HStack {
+            Label("方程练习室", systemImage: "function").font(.headline)
+            Text(question.category).font(.subheadline).foregroundStyle(.secondary)
+            Spacer()
+            Text("\(store.completed.count) / \(store.questions.count) 已完成").font(.caption)
+        }.frame(height: 34)
+    }
+
+    private func drawingToolbar(_ controller: DrawingController) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 16) {
+                Button { controller.erasing = false } label: {
+                    Image(systemName: "pencil.tip").foregroundStyle(controller.erasing ? .secondary : green)
+                }.accessibilityLabel("画笔")
+                Button { controller.erasing = true } label: {
+                    Image(systemName: "eraser.fill").foregroundStyle(controller.erasing ? green : .secondary)
+                }.accessibilityLabel("橡皮擦")
+                ForEach(0..<3, id: \.self) { i in
+                    let color: UIColor = [UIColor.darkGray, .systemBlue, .systemRed][i]
+                    Button { controller.color = color; controller.erasing = false } label: {
+                        Circle().fill(Color(uiColor: color)).frame(width: 17, height: 17)
+                            .padding(3).overlay(Circle().stroke(controller.color.isEqual(color) ? green : .clear))
+                    }.accessibilityLabel(["墨色", "蓝色", "红色"][i])
+                }
+                Menu {
+                    Button("细") { controller.width = 1.8 }
+                    Button("中") { controller.width = 3 }
+                    Button("粗") { controller.width = 5 }
+                } label: { Image(systemName: "lineweight") }.accessibilityLabel("笔画粗细")
+                Button { controller.undo() } label: { Image(systemName: "arrow.uturn.backward") }.accessibilityLabel("撤销")
+                Button { controller.redo() } label: { Image(systemName: "arrow.uturn.forward") }.accessibilityLabel("重做")
+                Menu {
+                    Button { controller.grid.toggle() } label: {
+                        Label(controller.grid ? "隐藏方格" : "显示方格", systemImage: "square.grid.3x3")
+                    }
+                    Button { controller.pencilOnly.toggle() } label: {
+                        Label(controller.pencilOnly ? "改用电容笔 / 手指" : "改用仅 Apple Pencil", systemImage: "hand.draw")
+                    }
+                    Button(role: .destructive) { clearTarget = controller } label: {
+                        Label("清空本页笔迹", systemImage: "trash")
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("纸张选项")
+                if controller.kind == .question {
+                    Button {
+                        if let question = store.current {
+                            UIPasteboard.general.string = question.category + " · 第 \(question.id) 题\n\n" + question.plain
+                            copied = true
+                        }
+                    } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc") }
+                        .accessibilityLabel(copied ? "已复制" : "复制题目")
+                    Button { fullscreen.toggle() } label: {
+                        Image(systemName: fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    }.accessibilityLabel(fullscreen ? "退出全屏" : "全屏做题")
+                }
             }
-            .pickerStyle(.menu)
+            .padding(.horizontal, 12)
+            .font(.system(size: 16)).frame(height: 44)
+            .buttonStyle(.borderless)
+        }
+        .background(.white)
+    }
+
+    private func pageControls(_ controller: DrawingController) -> some View {
+        HStack(spacing: 10) {
+            Button { controller.selectPage(controller.page - 1) } label: { Image(systemName: "chevron.left") }
+                .disabled(controller.page == 0).accessibilityLabel("上一张纸")
+            Text("\(controller.kind == .question ? "题目" : "答案")纸 \(controller.page + 1)/\(controller.pageCount)")
+            Button { controller.selectPage(controller.page + 1) } label: { Image(systemName: "chevron.right") }
+                .disabled(controller.page + 1 == controller.pageCount).accessibilityLabel("下一张纸")
+            Spacer(minLength: 0)
+            if let error = controller.saveError { Text(error).foregroundStyle(.red) }
+            Button { controller.addPage() } label: { Image(systemName: "plus.square") }.accessibilityLabel("增加批注纸")
+        }
+        .font(.system(size: 11)).padding(.horizontal, 12).frame(height: 28)
+    }
+
+    private func footer(_ question: Question) -> some View {
+        HStack(spacing: 16) {
+            Button { store.go(to: store.index - 1) } label: { Image(systemName: "chevron.left") }
+                .disabled(store.index == 0).accessibilityLabel("上一题")
             Menu {
                 ForEach(store.categories, id: \.self) { category in
                     Menu(category) {
@@ -77,140 +177,57 @@ struct PracticeView: View {
                     }
                 }
             } label: {
-                Label("第 \(question.id) 题", systemImage: "chevron.down")
-            }
-            Spacer(minLength: 4)
-            Text("\(store.completed.count) / \(store.questions.count) 已完成")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(height: 38)
-        .font(.system(size: 13))
-    }
-
-    private func questionCard(_ question: Question) -> some View {
-        VStack(spacing: 4) {
-            HStack {
-                Text(question.category).font(.caption).foregroundStyle(green)
-                Spacer()
-                Button {
-                    UIPasteboard.general.string = question.category + " · 第 \(question.id) 题\n\n" + question.plain
-                    copied = true
-                } label: {
-                    Label(copied ? "已复制" : "复制题目", systemImage: copied ? "checkmark" : "doc.on.doc")
-                }
-                .font(.caption)
-            }
-            .frame(height: 28)
-            HTMLView(html: question.html)
-        }
-        .padding(10)
-        .background(.white, in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func drawingCard(_ question: Question) -> some View {
-        VStack(spacing: 5) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 13) {
-                    Text("解题过程").font(.caption.bold())
-                    Button { drawing.erasing = false } label: {
-                        Image(systemName: "pencil.tip").foregroundStyle(drawing.erasing ? .secondary : green)
-                    }.accessibilityLabel("画笔")
-                    Button { drawing.erasing = true } label: {
-                        Image(systemName: "eraser.fill").foregroundStyle(drawing.erasing ? green : .secondary)
-                    }.accessibilityLabel("橡皮擦")
-                    ForEach(0..<3, id: \.self) { i in
-                        let color: UIColor = [UIColor.darkGray, .systemBlue, .systemRed][i]
-                        Button { drawing.color = color; drawing.erasing = false } label: {
-                            Circle().fill(Color(uiColor: color)).frame(width: 17, height: 17)
-                                .padding(3).overlay(Circle().stroke(drawing.color.isEqual(color) ? green : .clear))
-                        }.accessibilityLabel(["墨色", "蓝色", "红色"][i])
-                    }
-                    Menu {
-                        Button("细") { drawing.width = 1.8 }
-                        Button("中") { drawing.width = 3 }
-                        Button("粗") { drawing.width = 5 }
-                    } label: { Image(systemName: "lineweight") }.accessibilityLabel("笔画粗细")
-                    Button { drawing.undo() } label: { Image(systemName: "arrow.uturn.backward") }.accessibilityLabel("撤销")
-                    Button { drawing.redo() } label: { Image(systemName: "arrow.uturn.forward") }.accessibilityLabel("重做")
-                    Button { confirmClear = true } label: { Image(systemName: "trash") }.accessibilityLabel("清空当前页")
-                    Button { drawing.pencilOnly.toggle() } label: {
-                        Label(drawing.pencilOnly ? "仅 Pencil" : "电容笔 / 手指", systemImage: drawing.pencilOnly ? "pencil.tip.crop.circle" : "hand.draw")
-                    }
-                    Button { drawing.grid.toggle() } label: { Image(systemName: drawing.grid ? "square.grid.3x3.fill" : "square.grid.3x3") }.accessibilityLabel("方格纸")
-                    Button { store.setCompleted(!store.completed.contains(question.id)) } label: {
-                        Label("本题完成", systemImage: store.completed.contains(question.id) ? "checkmark.square.fill" : "square")
-                    }
-                }
-                .font(.system(size: 13))
-                .frame(height: 38)
-                .buttonStyle(.borderless)
-            }
-            ZStack {
-                Color.white
-                if drawing.grid { PaperGrid() }
-                NativeDrawing(controller: drawing)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.gray.opacity(0.2)))
-            HStack(spacing: 12) {
-                Button { drawing.selectPage(drawing.page - 1) } label: { Image(systemName: "chevron.left") }.disabled(drawing.page == 0)
-                Text("答题纸 \(drawing.page + 1) / \(drawing.pageCount)")
-                Button { drawing.selectPage(drawing.page + 1) } label: { Image(systemName: "chevron.right") }.disabled(drawing.page + 1 == drawing.pageCount)
-                Spacer()
-                if let error = drawing.saveError { Text(error).foregroundStyle(.red) }
-                Button { drawing.addPage() } label: { Label("答题纸", systemImage: "plus") }
-            }
-            .font(.caption)
-            .frame(height: 28)
-        }
-        .padding(.horizontal, 10).padding(.bottom, 5)
-        .background(.white, in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    private var footer: some View {
-        HStack(spacing: 14) {
-            Button("← 上一题") { store.go(to: store.index - 1) }.disabled(store.index == 0)
-            Text("\(store.index + 1) / \(store.questions.count)").font(.caption).foregroundStyle(.secondary)
-            Button("下一题 →") { store.go(to: store.index + 1) }.disabled(store.index + 1 == store.questions.count)
-            Spacer()
-            Button(showAnswer ? "收起答案" : "查看本题答案") {
+                Text("第 \(question.id) 题 / \(store.questions.count)").monospacedDigit()
+            }.accessibilityIdentifier("questionPicker")
+            Button { store.go(to: store.index + 1) } label: { Image(systemName: "chevron.right") }
+                .disabled(store.index + 1 == store.questions.count).accessibilityLabel("下一题")
+            Button { store.setCompleted(!store.completed.contains(question.id)) } label: {
+                Image(systemName: store.completed.contains(question.id) ? "checkmark.square.fill" : "square")
+            }.accessibilityLabel("本题完成")
+            Spacer(minLength: 0)
+            Text("双指移动 / 缩放").font(.system(size: 10)).foregroundStyle(.secondary)
+            Button(showAnswer ? "收起答案" : "查看答案") {
                 resetAnswer(); showAnswer.toggle()
-            }.buttonStyle(.borderedProminent)
+            }
+            .accessibilityIdentifier("toggleAnswer")
+            .buttonStyle(.borderedProminent)
         }
-        .font(.system(size: 13))
-        .frame(height: 42)
+        .font(.system(size: 13)).padding(.horizontal, 12).frame(height: 42)
+        .background(.white)
     }
 
     private var answerPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("本题答案与解析").font(.headline)
-                Spacer()
-                Button { resetAnswer(); showAnswer = false } label: { Image(systemName: "xmark") }.accessibilityLabel("收起答案")
-            }
-            .frame(height: 30)
+        VStack(alignment: .leading, spacing: 0) {
             if let html = answerHTML {
-                HTMLView(html: html, fontSize: 15)
-                Button("重新锁定") { resetAnswer() }.font(.caption)
+                drawingToolbar(answerDrawing)
+                NativeWorksheet(controller: answerDrawing, html: html)
+                    .clipped()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                pageControls(answerDrawing)
             } else {
-                Text("输入密码，解锁这一题的答案。").font(.caption).foregroundStyle(.secondary)
-                SecureField("查看密码", text: $password)
-                    .keyboardType(.numberPad).textContentType(.none)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(unlock)
-                if !passwordError.isEmpty { Text(passwordError).font(.caption).foregroundStyle(.red) }
-                Button(unlocking ? "正在解锁…" : "解锁本题答案", action: unlock)
-                    .buttonStyle(.borderedProminent).disabled(unlocking || password.isEmpty)
-                Text("切换题目后会重新锁定。\n左侧可以继续书写。")
-                    .font(.caption).foregroundStyle(.secondary).padding(.top, 12)
-                Spacer()
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("答案与解析批注纸").font(.headline)
+                    Text("输入密码，解锁这一题的答案。解锁后可在解析文字和图片上直接批注。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    SecureField("查看密码", text: $password)
+                        .accessibilityIdentifier("answerPassword")
+                        .keyboardType(.numberPad).textContentType(.none)
+                        .textFieldStyle(.roundedBorder).onSubmit(unlock)
+                    if !passwordError.isEmpty { Text(passwordError).font(.caption).foregroundStyle(.red) }
+                    Button(unlocking ? "正在解锁…" : "解锁本题答案", action: unlock)
+                        .accessibilityIdentifier("unlockAnswer")
+                        .buttonStyle(.borderedProminent).disabled(unlocking || password.isEmpty)
+                    Text("切换题目后会重新锁定。\n题目纸和答案纸分别保存笔迹。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }.padding(16)
             }
         }
-        .padding(14)
-        .background(.white, in: RoundedRectangle(cornerRadius: 10))
+        .background(.white)
     }
 
     private func resetAnswer() {
+        answerDrawing.flush()
         unlockAttempt = UUID(); answerHTML = nil; password = ""; passwordError = ""; unlocking = false
     }
 
@@ -225,6 +242,7 @@ struct PracticeView: View {
                 }.value
                 guard unlockAttempt == attempt else { return }
                 answerHTML = html; password = ""; unlocking = false
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             } catch {
                 guard unlockAttempt == attempt else { return }
                 passwordError = "密码不正确，请重新输入。"; password = ""; unlocking = false

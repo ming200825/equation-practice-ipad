@@ -1,4 +1,6 @@
 build/
+simulator-build/
+test-results/
 dist/
 *.ipa
 *.xcuserstate
