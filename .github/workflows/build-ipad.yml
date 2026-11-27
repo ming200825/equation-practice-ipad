@@ -91,6 +91,10 @@ jobs:
           let answer = drawing.strokes.filter { $0.renderBounds.midX >= 660 }.count
           print("Shared paper: \(drawing.strokes.count) saved strokes; question=\(question), answer=\(answer); bounds=\(drawing.bounds)")
           if drawing.strokes.count < 10 || question < 6 || answer < 4 { exit(1) }
+          let diagramURL = url.deletingLastPathComponent().appendingPathComponent("q81-p0.drawing")
+          let diagramInk = try PKDrawing(data: Data(contentsOf: diagramURL))
+          print("Illustrated answer: \(diagramInk.strokes.count) saved annotation strokes")
+          if diagramInk.strokes.isEmpty { exit(1) }
           SWIFT
           swift /tmp/verify-ink.swift "$APP_DATA"
       - name: Export simulator screenshots

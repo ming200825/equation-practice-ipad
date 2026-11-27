@@ -471,6 +471,9 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
                       let x = item["x"] as? NSNumber, let y = item["y"] as? NSNumber,
                       let width = item["width"] as? NSNumber, let height = item["height"] as? NSNumber else { continue }
                 let imageView = UIImageView(image: image)
+                imageView.isAccessibilityElement = true
+                imageView.accessibilityLabel = "答案配图"
+                imageView.accessibilityIdentifier = "answerDiagram"
                 imageView.frame = CGRect(x: 678.4 + CGFloat(truncating: x) * 0.42,
                                          y: 8.4 + CGFloat(truncating: y) * 0.42,
                                          width: CGFloat(truncating: width) * 0.42,

@@ -97,6 +97,35 @@ final class WorksheetTests: XCTestCase {
         expectValue(sheet, "笔迹 10 笔")
         capture("restored-paper")
         app.terminate()
+
+        // Built-in UserDefaults launch arguments select the illustrated answer
+        // without changing persisted navigation or adding app-only test hooks.
+        app.launchArguments = ["-questionIndex", "80"]
+        app.launch()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15))
+        app.buttons["resetView"].tap()
+        app.buttons["toggleAnswer"].tap()
+        unlock(app)
+        expectValue(sheet, "答案已显示")
+        let diagrams = app.images.matching(identifier: "answerDiagram")
+        XCTAssertTrue(diagrams.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(diagrams.count, 3)
+        let picture = diagrams.firstMatch.frame.intersection(sheet.frame)
+        XCTAssertFalse(picture.isNull, "An answer diagram should be visible on the paper")
+        let frame = sheet.frame
+        stroke(sheet,
+               from: CGVector(dx: (picture.minX + picture.width * 0.2 - frame.minX) / frame.width,
+                              dy: (picture.midY - frame.minY) / frame.height),
+               to: CGVector(dx: (picture.minX + picture.width * 0.8 - frame.minX) / frame.width,
+                            dy: (picture.midY + 8 - frame.minY) / frame.height))
+        expectValue(sheet, "笔迹 1 笔")
+        capture("answer-diagram-annotation")
+        app.buttons["toggleAnswer"].tap()
+        expectValue(sheet, "答案已隐藏")
+        XCTAssertFalse(diagrams.firstMatch.exists)
+        expectValue(sheet, "笔迹 1 笔")
+        capture("answer-diagram-hidden-ink-preserved")
+        app.terminate()
     }
 
     @MainActor
