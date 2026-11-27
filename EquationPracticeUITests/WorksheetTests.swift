@@ -7,8 +7,12 @@ final class WorksheetTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()
         app.launch()
+        XCUIDevice.shared.orientation = .portrait
+        XCUIDevice.shared.orientation = .landscapeLeft
         let sheet = app.descendants(matching: .any).matching(identifier: "questionWorksheet").firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
+        let landscapeLayout = NSPredicate { _, _ in app.frame.width > app.frame.height && sheet.frame.width > sheet.frame.height }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: landscapeLayout, object: nil)], timeout: 10), .completed)
         XCTAssertTrue(app.buttons["退出全屏"].exists)
         let originalFrame = sheet.frame
         expectValue(sheet, "答案已隐藏")
@@ -48,11 +52,15 @@ final class WorksheetTests: XCTestCase {
         expectValue(sheet, "笔迹 5 笔")
 
         // A pinch moves and magnifies the viewport. New ink must still work.
-        sheet.pinch(withScale: 1.8, velocity: 1)
+        // A wider, slower spread clears the native recognizer's touch slop;
+        // Xcode's 1.8x synthetic pinch moved each finger only about 10 points.
+        sheet.pinch(withScale: 4, velocity: 0.5)
         let zoomed = NSPredicate { _, _ in
             !(sheet.value as? String ?? "").contains("缩放 100%")
         }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: zoomed, object: nil)], timeout: 5), .completed)
+        let zoomResult = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: zoomed, object: nil)], timeout: 5)
+        capture("pinch-result")
+        XCTAssertEqual(zoomResult, .completed, "Pinch result: \(sheet.value ?? "nil")")
         stroke(sheet, from: CGVector(dx: 0.10, dy: 0.60), to: CGVector(dx: 0.26, dy: 0.66))
         expectValue(sheet, "笔迹 6 笔")
         capture("writing-after-pinch")
