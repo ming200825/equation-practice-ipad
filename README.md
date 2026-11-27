@@ -1,8 +1,10 @@
 # 方程练习室：iPad App
 
+本地项目统一位于 `E:\P\ios\ipad-native`，新版安装包位于 `dist/fullscreen-1.1/EquationPractice-unsigned.ipa`，源码压缩包位于 `E:\P\ios\ipad-native-source.zip`。旧目录副本和旧压缩包保存在项目内的 `backups/`。
+
 这是独立的 iPadOS 17+ 工程，使用 SwiftUI 界面和 Apple PencilKit 原生手写组件。题目、表格、配图和解析使用内置 WebKit 排版；手写操作不经过网页 canvas。81 道题、16 类和加密答案都内置在应用中，安装后无需服务器或网络。
 
-功能包括：题目切换、原生画笔/橡皮擦/撤销重做、多页答题纸、本机笔迹保存、复制题目文字、右侧密码解析。普通电容笔使用“电容笔 / 手指”；Apple Pencil 可切到“仅 Pencil”。普通电容笔在系统中等同手指，无法提供 Apple Pencil 同等的防手掌误触。画布可用双指移动、缩放。
+功能包括：默认全屏做题、直接在题目文字/表格/配图上批注、右侧可批注的密码解析纸、题目切换、原生画笔/橡皮擦/撤销重做、多页批注纸、本机笔迹保存和复制题目文字。题目、图片、方格和笔迹处于同一坐标系，双指移动/缩放以及旋转屏幕时保持对齐；单指、电容笔或 Apple Pencil 用于书写。普通电容笔使用“电容笔 / 手指”；Apple Pencil 可切到“仅 Pencil”。普通电容笔在系统中等同手指，无法提供 Apple Pencil 同等的防手掌误触。题目和答案分别保存笔迹，各自有画笔、橡皮擦、纸张选项和加页按钮。右侧答案切换题目或收起后重新锁定，密码保持原设置。清空按钮使用自定义确认框，只清除所选纸张的笔迹。
 
 ## 没有 Mac：GitHub Actions 编译
 
@@ -30,8 +32,10 @@
 
 ## 数据与密码
 
-答案密码沿用用户设置。`Resources/questions.json` 中只包含加密解析，采用 PBKDF2-HMAC-SHA256 和 AES-256-GCM，密文不含明文密码。题目文字和配图可直接读取。笔迹保存为 PencilKit drawing 文件，位于应用私有目录；网页已有笔迹不会自动转成原生 PencilKit 笔迹。
+答案密码沿用用户设置。`Resources/questions.json` 中只包含加密解析，采用 PBKDF2-HMAC-SHA256 和 AES-256-GCM，密文不含明文密码。题目文字和配图可直接读取。笔迹保存为 PencilKit drawing 文件，位于应用私有目录；网页已有笔迹不会自动转成原生 PencilKit 笔迹。1.1 版将旧原生答题纸的笔迹等比例移到新题目下方的空白处，并保留旧文件；题目与答案的新笔迹分别位于 `EquationWorksheets/question` 和 `EquationWorksheets/answer`。升级时继续使用相同 Apple ID、应用标识，不要先卸载。
 
 ## 验证范围
 
-已通过 GitHub Actions 的 Xcode 真机构建、题库校验和 IPA 打包：[成功构建记录](https://github.com/ming200825/equation-practice-ipad/actions/runs/45833257299)。本机开发环境仍为 Windows，尚未完成 iPad 真机安装与电容笔测试。产物为未签名 IPA，需要签名后安装。
+1.1（构建 6）已通过 GitHub Actions 的 Xcode 真机构建、题库校验、IPA 打包和 iPad 模拟器 UI 检查：[成功构建与验证](https://github.com/ming200825/equation-practice-ipad/actions/runs/45968059229)。检查覆盖题目文字和配图上书写、答案密码和重新锁定、收起重开解析、横竖屏、竖屏底部书写，以及切题后分别保存题目纸/答案纸笔迹；最终读取保存文件，确认题目纸 4 笔、答案纸 3 笔。截图随模拟器验证产物提供。
+
+旧版已由用户安装到 iPad。本机为 Windows，新版真实电容笔手感仍需覆盖更新到 iPad 后确认。产物为未签名 IPA，需要用原 Apple ID 签名后覆盖安装，避免卸载丢失本地笔迹。
