@@ -24,13 +24,15 @@ struct PracticeView: View {
             if let question = store.current {
                 VStack(spacing: fullscreen ? 0 : 7) {
                     if !fullscreen { navigation(question) }
-                        VStack(spacing: 0) {
+                    HStack(spacing: 0) {
                             drawingToolbar(drawing)
+                        VStack(spacing: 0) {
                             NativeWorksheet(controller: drawing, html: question.html, answerHTML: answerHTML)
                                 .clipped()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             pageControls(drawing)
                         }
+                    }
                         .background(.white)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     footer(question)
@@ -89,8 +91,8 @@ struct PracticeView: View {
     }
 
     private func drawingToolbar(_ controller: DrawingController) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 16) {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 14) {
                 Button { controller.erasing = false } label: {
                     Image(systemName: "pencil.tip").foregroundStyle(controller.erasing ? .secondary : green)
                 }.accessibilityLabel("画笔")
@@ -137,10 +139,11 @@ struct PracticeView: View {
                     }.accessibilityLabel(fullscreen ? "退出全屏" : "全屏做题")
                 }
             }
-            .padding(.horizontal, 12)
-            .font(.system(size: 16)).frame(height: 44)
+            .padding(.vertical, 12)
+            .font(.system(size: 18)).frame(width: 48)
             .buttonStyle(.borderless)
         }
+        .frame(width: 48)
         .background(.white)
     }
 
