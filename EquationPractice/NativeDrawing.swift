@@ -184,6 +184,7 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     private let controller: DrawingController
     private let paper = UIView()
     private let answerLayer = UIView()
+    private let answerImages = UIView()
     private let grid = WorksheetGrid()
     private let web: WKWebView
     private let answerWeb: WKWebView
@@ -191,6 +192,7 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     private let divider = UIView()
     private var document = ""
     private var answerDocument = ""
+    private var answerNavigation: WKNavigation?
     private var resetRevision: UUID?
     private var answerVisible = false
     private var sheetRevision: UUID?
@@ -232,12 +234,15 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         web.allowsLinkPreview = false
         paper.addSubview(web)
         answerWeb.isOpaque = false
+        answerWeb.navigationDelegate = self
         answerWeb.backgroundColor = .clear
         answerWeb.scrollView.backgroundColor = .clear
         answerWeb.isUserInteractionEnabled = false
         answerWeb.scrollView.isScrollEnabled = false
         answerWeb.scrollView.contentInsetAdjustmentBehavior = .never
         answerWeb.allowsLinkPreview = false
+        answerImages.isUserInteractionEnabled = false
+        paper.addSubview(answerImages)
         divider.backgroundColor = UIColor(white: 0.86, alpha: 1)
         paper.addSubview(divider)
 
@@ -277,9 +282,11 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         let newAnswer = answerHTML.map { HTMLView.document(html: $0, fontSize: 30, worksheet: true, foreground: true) } ?? ""
         if answerDocument != newAnswer {
             answerDocument = newAnswer
-            answerWeb.loadHTMLString(newAnswer, baseURL: nil)
+            answerImages.subviews.forEach { $0.removeFromSuperview() }
+            answerNavigation = answerWeb.loadHTMLString(newAnswer, baseURL: nil)
         }
         answerWeb.isHidden = !answerVisible
+        answerImages.isHidden = !answerVisible
         if resetRevision != controller.viewReset {
             resetRevision = controller.viewReset
             needsInitialScale = true
@@ -324,6 +331,7 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         paper.bounds = CGRect(origin: .zero, size: paperSize)
         answerLayer.bounds = paper.bounds
         grid.frame = paper.bounds
+        answerImages.frame = paper.bounds
         web.transform = .identity
         web.frame = CGRect(x: 0, y: 0, width: 960, height: max(1, contentHeight))
         web.transform = CGAffineTransform(scaleX: 0.65, y: 0.65)
@@ -428,6 +436,11 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === answerWeb {
+            guard navigation === answerNavigation, answerVisible else { return }
+            restoreAnswerImages()
+            return
+        }
         guard navigation === self.navigation else { return }
         let expectedDocument = document
         let expectedRevision = loadingRevision
@@ -438,6 +451,32 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
             self.contentHeight = max(1, ceil(CGFloat(truncating: height)))
             self.controller.preparePaper(contentBottom: (self.contentHeight + 20) * 0.65)
             self.setNeedsLayout()
+        }
+    }
+
+    private func restoreAnswerImages() {
+        let expected = answerDocument
+        // Images retain their HTML layout boxes, but paint under the native ink
+        // so answer diagrams can still be annotated while text stays on top.
+        let script = "Array.from(document.images).map(i=>{const r=i.getBoundingClientRect();return {src:i.currentSrc||i.src,x:r.x,y:r.y,width:r.width,height:r.height}})"
+        answerWeb.evaluateJavaScript(script) { [weak self] value, error in
+            guard let self, error == nil, self.answerVisible, self.answerDocument == expected,
+                  let images = value as? [[String: Any]] else { return }
+            self.answerImages.subviews.forEach { $0.removeFromSuperview() }
+            for item in images {
+                guard let src = item["src"] as? String, src.hasPrefix("data:image/"),
+                      let comma = src.firstIndex(of: ","),
+                      let data = Data(base64Encoded: String(src[src.index(after: comma)...])),
+                      let image = UIImage(data: data),
+                      let x = item["x"] as? NSNumber, let y = item["y"] as? NSNumber,
+                      let width = item["width"] as? NSNumber, let height = item["height"] as? NSNumber else { continue }
+                let imageView = UIImageView(image: image)
+                imageView.frame = CGRect(x: 678.4 + CGFloat(truncating: x) * 0.42,
+                                         y: 8.4 + CGFloat(truncating: y) * 0.42,
+                                         width: CGFloat(truncating: width) * 0.42,
+                                         height: CGFloat(truncating: height) * 0.42)
+                self.answerImages.addSubview(imageView)
+            }
         }
     }
 }
