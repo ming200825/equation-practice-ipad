@@ -82,13 +82,16 @@ jobs:
           cat > /tmp/verify-ink.swift <<'SWIFT'
           import Foundation
           import PencilKit
+          import Darwin
+          var valid = true
           for (kind, minimum) in [("question", 4), ("answer", 3)] {
               let url = URL(fileURLWithPath: CommandLine.arguments[1])
                   .appendingPathComponent("Library/Application Support/EquationWorksheets/\(kind)/q1-p0.drawing")
               let drawing = try PKDrawing(data: Data(contentsOf: url))
-              precondition(drawing.strokes.count >= minimum, "Missing saved \(kind) strokes")
-              print("\(kind): \(drawing.strokes.count) independently saved strokes")
+              print("\(kind): \(drawing.strokes.count) independently saved strokes; bounds=\(drawing.bounds)")
+              valid = valid && drawing.strokes.count >= minimum
           }
+          if !valid { exit(1) }
           SWIFT
           swift /tmp/verify-ink.swift "$APP_DATA"
       - name: Export simulator screenshots

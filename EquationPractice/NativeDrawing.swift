@@ -291,8 +291,13 @@ final class WorksheetView: UIScrollView, UIScrollViewDelegate, WKNavigationDeleg
         if grid.frame != paper.bounds { grid.frame = paper.bounds }
         let textFrame = CGRect(x: 20, y: 20, width: controller.paperWidth - 40, height: max(1, contentHeight))
         if web.frame != textFrame { web.frame = textFrame }
+        let inkResized = ink.frame != paper.bounds || ink.contentSize != size
         if ink.frame != paper.bounds { ink.frame = paper.bounds }
         if ink.contentSize != size { ink.contentSize = size }
+        if inkResized {
+            ink.setNeedsLayout()
+            ink.layoutIfNeeded()
+        }
         let scrollSize = CGSize(width: size.width * zoomScale, height: size.height * zoomScale)
         if contentSize != scrollSize { contentSize = scrollSize }
     }

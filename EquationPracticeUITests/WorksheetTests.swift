@@ -47,6 +47,13 @@ final class WorksheetTests: XCTestCase {
 
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(question.waitForExistence(timeout: 5))
+        let portraitLayout = NSPredicate { _, _ in app.frame.height > app.frame.width && question.frame.height > question.frame.width }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: portraitLayout, object: nil)], timeout: 10), .completed)
+        let questionInk = app.descendants(matching: .any).matching(identifier: "questionInk").firstMatch
+        let answerInk = app.descendants(matching: .any).matching(identifier: "answerInk").firstMatch
+        print("Portrait frames: question=\(question.frame), ink=\(questionInk.frame), answer=\(answer.frame), ink=\(answerInk.frame)")
+        XCTAssertGreaterThanOrEqual(questionInk.frame.maxY, question.frame.maxY - 1)
+        XCTAssertGreaterThanOrEqual(answerInk.frame.maxY, answer.frame.maxY - 1)
         stroke(question, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.60, dy: 0.93))
         stroke(answer, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.65, dy: 0.93))
         capture("question-and-answer-portrait")
@@ -59,8 +66,12 @@ final class WorksheetTests: XCTestCase {
 
     @MainActor
     private func stroke(_ sheet: XCUIElement, from: CGVector, to: CGVector) {
-        sheet.coordinate(withNormalizedOffset: from).press(forDuration: 0.05,
-            thenDragTo: sheet.coordinate(withNormalizedOffset: to))
+        let frame = sheet.frame
+        let origin = XCUIApplication().coordinate(withNormalizedOffset: .zero)
+        print("Drawing within \(sheet.identifier): \(frame)")
+        origin.withOffset(CGVector(dx: frame.minX + frame.width * from.dx, dy: frame.minY + frame.height * from.dy))
+            .press(forDuration: 0.05, thenDragTo:
+                origin.withOffset(CGVector(dx: frame.minX + frame.width * to.dx, dy: frame.minY + frame.height * to.dy)))
     }
 
     @MainActor
