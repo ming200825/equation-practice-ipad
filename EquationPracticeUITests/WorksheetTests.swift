@@ -32,7 +32,7 @@ final class WorksheetTests: XCTestCase {
         stroke(sheet, from: CGVector(dx: 0.15, dy: 0.07), to: CGVector(dx: 0.40, dy: 0.12))
         capture("initial-first-stroke")
         expectValue(sheet, "笔迹 1 笔")
-        stroke(sheet, from: CGVector(dx: 0.51, dy: 0.05), to: CGVector(dx: 0.61, dy: 0.20))
+        stroke(sheet, from: CGVector(dx: 0.51, dy: 0.10), to: CGVector(dx: 0.61, dy: 0.25))
         capture("initial-second-stroke")
         expectValue(sheet, "笔迹 2 笔")
         stroke(sheet, from: CGVector(dx: 0.20, dy: 0.45), to: CGVector(dx: 0.50, dy: 0.52))
@@ -131,8 +131,10 @@ final class WorksheetTests: XCTestCase {
         // Exercise the next question, including both far-right corners. These
         // strokes previously were missing from the question-switch checks.
         for (index, points) in [
-            (CGVector(dx: 0.02, dy: 0.02), CGVector(dx: 0.10, dy: 0.06)),
-            (CGVector(dx: 0.90, dy: 0.02), CGVector(dx: 0.98, dy: 0.06)),
+            // Stay below the iPad's system top-edge gesture strip; dragging
+            // down from y=19 opens Control Center and intercepts later strokes.
+            (CGVector(dx: 0.02, dy: 0.08), CGVector(dx: 0.10, dy: 0.13)),
+            (CGVector(dx: 0.90, dy: 0.08), CGVector(dx: 0.98, dy: 0.13)),
             (CGVector(dx: 0.84, dy: 0.43), CGVector(dx: 0.98, dy: 0.50)),
             (CGVector(dx: 0.90, dy: 0.92), CGVector(dx: 0.98, dy: 0.97)),
             (CGVector(dx: 0.02, dy: 0.92), CGVector(dx: 0.16, dy: 0.97)),
@@ -168,7 +170,7 @@ final class WorksheetTests: XCTestCase {
         expectValue(sheet, "笔迹 7 笔")
         app.buttons["下一题"].tap()
         expectValue(sheet, "笔迹 0 笔")
-        stroke(sheet, from: CGVector(dx: 0.85, dy: 0.05), to: CGVector(dx: 0.98, dy: 0.10))
+        stroke(sheet, from: CGVector(dx: 0.85, dy: 0.10), to: CGVector(dx: 0.98, dy: 0.15))
         stroke(sheet, from: CGVector(dx: 0.76, dy: 0.50), to: CGVector(dx: 0.98, dy: 0.54))
         stroke(sheet, from: CGVector(dx: 0.84, dy: 0.90), to: CGVector(dx: 0.98, dy: 0.96))
         expectValue(sheet, "笔迹 3 笔")
