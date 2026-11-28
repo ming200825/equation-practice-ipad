@@ -19,6 +19,10 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
 
     let kind: SheetKind
     var paperWidth: CGFloat { kind == .question ? 1000 : 760 }
+    // Keep the native input extent larger than the iPad viewport. Fitting a
+    // 1000-point PencilKit surface above 1x leaves its far-right hit area behind
+    // the displayed paper on a wide iPad. Files stay in the original coordinates.
+    let inputScale: CGFloat = 2
     weak var canvas: PKCanvasView?
     private var questionID = 1
     private var pendingSave: DispatchWorkItem?
@@ -78,7 +82,7 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
         dirty = false
         pendingLegacy = nil
         if let data = try? Data(contentsOf: drawingURL), let saved = try? PKDrawing(data: data) {
-            canvas.drawing = saved
+            canvas.drawing = saved.transformed(using: CGAffineTransform(scaleX: inputScale, y: inputScale))
         } else {
             // Upgrade copies both old papers into fixed regions of one paper.
             // Source drawings remain untouched, including pages not yet opened.
@@ -98,6 +102,7 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
                     .transformed(using: CGAffineTransform(translationX: 670, y: 0)).strokes
             }
             canvas.drawing = PKDrawing(strokes: strokes)
+                .transformed(using: CGAffineTransform(scaleX: inputScale, y: inputScale))
             dirty = !strokes.isEmpty
         }
         canvas.undoManager?.removeAllActions()
@@ -116,6 +121,7 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
         let migrated = legacy
             .transformed(using: CGAffineTransform(scaleX: scale, y: scale))
             .transformed(using: CGAffineTransform(translationX: 13, y: contentBottom + 24))
+            .transformed(using: CGAffineTransform(scaleX: inputScale, y: inputScale))
         canvas.drawing = PKDrawing(strokes: canvas.drawing.strokes + migrated.strokes)
         isLoading = false
         dirty = true
@@ -157,7 +163,8 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
         guard dirty, pendingLegacy == nil, let canvas else { return }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try canvas.drawing.dataRepresentation().write(to: drawingURL, options: .atomic)
+            let saved = canvas.drawing.transformed(using: CGAffineTransform(scaleX: 1 / inputScale, y: 1 / inputScale))
+            try saved.dataRepresentation().write(to: drawingURL, options: .atomic)
             dirty = false; saveError = nil
         } catch {
             saveError = "笔迹保存失败，请先保留截图。"
@@ -282,9 +289,9 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         ink.drawingPolicy = controller.pencilOnly ? .pencilOnly : .anyInput
         ink.panGestureRecognizer.minimumNumberOfTouches = 2
         if controller.erasing {
-            ink.tool = PKEraserTool(.bitmap, width: 22)
+            ink.tool = PKEraserTool(.bitmap, width: 22 * controller.inputScale)
         } else {
-            ink.tool = PKInkingTool(.pen, color: controller.color, width: controller.width)
+            ink.tool = PKInkingTool(.pen, color: controller.color, width: controller.width * controller.inputScale)
         }
         grid.isHidden = !controller.grid
         answerVisible = answerHTML != nil
@@ -327,9 +334,9 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         let viewportChanged = bounds.size != previousViewport
         if ink.frame != bounds { ink.frame = bounds }
 
-        let fit = bounds.width / controller.paperWidth
-        let inkBottom = ink.drawing.bounds.isNull ? 0 : ink.drawing.bounds.maxY + 80
-        let viewportHeight = bounds.height / fit
+        let fit = bounds.width / (controller.paperWidth * controller.inputScale)
+        let inkBottom = ink.drawing.bounds.isNull ? 0 : ink.drawing.bounds.maxY / controller.inputScale + 80
+        let viewportHeight = bounds.height / (fit * controller.inputScale)
         // The reserved right margin and paper extent do not depend on unlocking.
         paperSize = CGSize(width: controller.paperWidth,
                            height: max(6000, contentHeight * 0.65 + 800, inkBottom, viewportHeight))
@@ -348,7 +355,7 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
 
         let minScale = fit * 0.5
         if ink.minimumZoomScale != minScale { ink.minimumZoomScale = minScale }
-        let maximum = max(3, fit * 4)
+        let maximum = max(3 / controller.inputScale, fit * 4)
         if ink.maximumZoomScale != maximum { ink.maximumZoomScale = maximum }
         if needsInitialScale || viewportChanged {
             // Rotation resets the viewport only; saved paper coordinates and
@@ -356,7 +363,8 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
             // the final orientation always starts at the paper's top left.
             // PKCanvasView receives logical paper dimensions before fitting.
             ink.setZoomScale(1, animated: false)
-            ink.contentSize = paperSize
+            ink.contentSize = CGSize(width: paperSize.width * controller.inputScale,
+                                     height: paperSize.height * controller.inputScale)
             ink.setZoomScale(fit, animated: false)
             ink.contentSize = scaledPaperSize
             ink.contentOffset = .zero
@@ -368,20 +376,22 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     }
 
     private var scaledPaperSize: CGSize {
-        CGSize(width: paperSize.width * ink.zoomScale, height: paperSize.height * ink.zoomScale)
+        CGSize(width: paperSize.width * controller.inputScale * ink.zoomScale,
+               height: paperSize.height * controller.inputScale * ink.zoomScale)
     }
 
     private func synchronizePaper() {
         guard paperSize.width > 0 else { return }
         for layer in [paper, answerLayer] {
-            layer.transform = CGAffineTransform(scaleX: ink.zoomScale, y: ink.zoomScale)
+            let scale = ink.zoomScale * controller.inputScale
+            layer.transform = CGAffineTransform(scaleX: scale, y: scale)
             layer.frame.origin = CGPoint(x: -ink.contentOffset.x, y: -ink.contentOffset.y)
         }
         updateAccessibility()
     }
 
     private func updateAccessibility() {
-        let percent = Int((ink.zoomScale / max(bounds.width / controller.paperWidth, 0.01) * 100).rounded())
+        let percent = Int((ink.zoomScale * controller.inputScale / max(bounds.width / controller.paperWidth, 0.01) * 100).rounded())
         let position = abs(ink.contentOffset.x) < 0.5 && abs(ink.contentOffset.y) < 0.5 ? "纸张位于顶部" : "纸张已移动"
         ink.accessibilityValue = "\(answerVisible ? "答案已显示" : "答案已隐藏")，缩放 \(percent)%，\(position)，笔迹 \(ink.drawing.strokes.count) 笔"
     }

@@ -130,14 +130,18 @@ final class WorksheetTests: XCTestCase {
         XCTAssertEqual(sheet.frame.maxX, app.frame.maxX, accuracy: 1, "Paper must extend to the right screen edge")
         // Exercise the next question, including both far-right corners. These
         // strokes previously were missing from the question-switch checks.
-        for (from, to) in [
+        for (index, points) in [
             (CGVector(dx: 0.02, dy: 0.02), CGVector(dx: 0.10, dy: 0.06)),
             (CGVector(dx: 0.90, dy: 0.02), CGVector(dx: 0.98, dy: 0.06)),
             (CGVector(dx: 0.84, dy: 0.43), CGVector(dx: 0.98, dy: 0.50)),
             (CGVector(dx: 0.90, dy: 0.92), CGVector(dx: 0.98, dy: 0.97)),
             (CGVector(dx: 0.02, dy: 0.92), CGVector(dx: 0.16, dy: 0.97)),
             (CGVector(dx: 0.20, dy: 0.50), CGVector(dx: 0.40, dy: 0.55))
-        ] { stroke(sheet, from: from, to: to) }
+        ].enumerated() {
+            stroke(sheet, from: points.0, to: points.1)
+            capture("question-two-stroke-\(index + 1)")
+            expectValue(sheet, "笔迹 \(index + 1) 笔")
+        }
         expectValue(sheet, "笔迹 6 笔")
         XCTAssertGreaterThan(visibleInk(sheet, y: 0.89), 50)
         capture("question-two-full-paper-corners")
