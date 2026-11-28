@@ -30,8 +30,13 @@ final class WorksheetTests: XCTestCase {
 
         // All regions share one native canvas; the right margin is reserved.
         stroke(sheet, from: CGVector(dx: 0.15, dy: 0.07), to: CGVector(dx: 0.40, dy: 0.12))
+        capture("initial-first-stroke")
+        expectValue(sheet, "笔迹 1 笔")
         stroke(sheet, from: CGVector(dx: 0.51, dy: 0.05), to: CGVector(dx: 0.61, dy: 0.20))
+        capture("initial-second-stroke")
+        expectValue(sheet, "笔迹 2 笔")
         stroke(sheet, from: CGVector(dx: 0.20, dy: 0.45), to: CGVector(dx: 0.50, dy: 0.52))
+        capture("initial-third-stroke")
         expectValue(sheet, "笔迹 3 笔")
         // The right margin remains writable before entering any password.
         stroke(sheet, from: CGVector(dx: 0.72, dy: 0.75), to: CGVector(dx: 0.94, dy: 0.78))
