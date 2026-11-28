@@ -189,7 +189,6 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     private let web: WKWebView
     private let answerWeb: WKWebView
     private let ink = PKCanvasView()
-    private let divider = UIView()
     private var document = ""
     private var answerDocument = ""
     private var answerNavigation: WKNavigation?
@@ -202,7 +201,6 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     private var paperSize = CGSize.zero
     private var needsInitialScale = true
     private var previousViewport = CGSize.zero
-    private var wasAtFitWidth = true
     private var layingOut = false
     private var usingTool = false
 
@@ -243,8 +241,6 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         answerWeb.allowsLinkPreview = false
         answerImages.isUserInteractionEnabled = false
         paper.addSubview(answerImages)
-        divider.backgroundColor = UIColor(white: 0.86, alpha: 1)
-        paper.addSubview(divider)
 
         ink.backgroundColor = .clear
         ink.isOpaque = false
@@ -316,10 +312,6 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         defer { layingOut = false; synchronizePaper() }
 
         let viewportChanged = bounds.size != previousViewport
-        let fittedBeforeResize = wasAtFitWidth
-        let oldScale = max(ink.zoomScale, 0.01)
-        let oldCenter = CGPoint(x: (ink.contentOffset.x + previousViewport.width / 2) / oldScale,
-                                y: (ink.contentOffset.y + previousViewport.height / 2) / oldScale)
         if ink.frame != bounds { ink.frame = bounds }
 
         let fit = bounds.width / controller.paperWidth
@@ -340,13 +332,15 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         answerWeb.frame = CGRect(x: 0, y: 0, width: 720, height: paperSize.height / 0.42 - 40)
         answerWeb.transform = CGAffineTransform(scaleX: 0.42, y: 0.42)
         answerWeb.frame.origin = CGPoint(x: 678.4, y: 8.4)
-        divider.frame = CGRect(x: 660, y: 0, width: 1, height: paperSize.height)
 
         let minScale = fit * 0.5
         if ink.minimumZoomScale != minScale { ink.minimumZoomScale = minScale }
         let maximum = max(3, fit * 4)
         if ink.maximumZoomScale != maximum { ink.maximumZoomScale = maximum }
-        if needsInitialScale {
+        if needsInitialScale || viewportChanged {
+            // Rotation resets the viewport only; saved paper coordinates and
+            // ink remain untouched. Refit on every transition layout pass so
+            // the final orientation always starts at the paper's top left.
             // PKCanvasView receives logical paper dimensions before fitting.
             ink.setZoomScale(1, animated: false)
             ink.contentSize = paperSize
@@ -355,18 +349,9 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
             ink.contentOffset = .zero
             needsInitialScale = false
         } else {
-            let scale = viewportChanged && fittedBeforeResize ? fit : min(max(oldScale, minScale), maximum)
-            if abs(ink.zoomScale - scale) > 0.0001 { ink.setZoomScale(scale, animated: false) }
             ink.contentSize = scaledPaperSize
-            if viewportChanged {
-                let desired = CGPoint(x: oldCenter.x * scale - bounds.width / 2,
-                                      y: oldCenter.y * scale - bounds.height / 2)
-                ink.contentOffset = CGPoint(x: min(max(0, desired.x), max(0, ink.contentSize.width - bounds.width)),
-                                            y: min(max(0, desired.y), max(0, ink.contentSize.height - bounds.height)))
-            }
         }
         previousViewport = bounds.size
-        wasAtFitWidth = abs(ink.zoomScale - fit) < 0.005
     }
 
     private var scaledPaperSize: CGSize {
@@ -384,14 +369,14 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
 
     private func updateAccessibility() {
         let percent = Int((ink.zoomScale / max(bounds.width / controller.paperWidth, 0.01) * 100).rounded())
-        ink.accessibilityValue = "\(answerVisible ? "答案已显示" : "答案已隐藏")，缩放 \(percent)%，笔迹 \(ink.drawing.strokes.count) 笔"
+        let position = abs(ink.contentOffset.x) < 0.5 && abs(ink.contentOffset.y) < 0.5 ? "纸张位于顶部" : "纸张已移动"
+        ink.accessibilityValue = "\(answerVisible ? "答案已显示" : "答案已隐藏")，缩放 \(percent)%，\(position)，笔迹 \(ink.drawing.strokes.count) 笔"
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { synchronizePaper() }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         if !layingOut {
-            wasAtFitWidth = abs(ink.zoomScale - bounds.width / controller.paperWidth) < 0.005
             // Keep the native drawable extent in sync throughout zoom, rather
             // than updating only the visible HTML background.
             ink.contentSize = scaledPaperSize

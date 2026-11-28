@@ -1,6 +1,17 @@
 import SwiftUI
 import UIKit
 
+private struct SidebarButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.frame(maxWidth: .infinity, minHeight: 36)
+            .contentShape(Rectangle())
+            .background(configuration.isPressed ? Color.gray.opacity(0.12) : .clear,
+                        in: RoundedRectangle(cornerRadius: 6))
+            .opacity(isEnabled ? 1 : 0.35)
+    }
+}
+
 @MainActor
 struct PracticeView: View {
     @StateObject private var store = QuestionStore()
@@ -30,7 +41,12 @@ struct PracticeView: View {
                             NativeWorksheet(controller: drawing, html: question.html, answerHTML: answerHTML)
                                 .clipped()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            pageControls(drawing)
+                            .overlay(alignment: .bottom) {
+                                if let error = drawing.saveError {
+                                    Text(error).font(.caption).foregroundStyle(.red)
+                                        .padding(8).background(.white)
+                                }
+                            }
                         }
                     }
                     .background(.white)
@@ -69,6 +85,7 @@ struct PracticeView: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                         HStack(spacing: 24) {
                             Button("取消") { clearTarget = nil }.buttonStyle(.bordered)
+                                .accessibilityIdentifier("cancelClear")
                             Button("清空笔迹", role: .destructive) { target.clear(); clearTarget = nil }
                                 .buttonStyle(.borderedProminent).tint(.red)
                         }
@@ -92,78 +109,108 @@ struct PracticeView: View {
 
     private func drawingToolbar(_ controller: DrawingController) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 14) {
+            VStack(spacing: 3) {
                 Button { controller.erasing = false } label: {
                     Image(systemName: "pencil.tip").foregroundStyle(controller.erasing ? .secondary : green)
                 }.accessibilityLabel("画笔")
                 Button { controller.erasing = true } label: {
                     Image(systemName: "eraser.fill").foregroundStyle(controller.erasing ? green : .secondary)
                 }.accessibilityLabel("橡皮擦")
-                ForEach(0..<3, id: \.self) { i in
-                    let color: UIColor = [UIColor.darkGray, .systemBlue, .systemRed][i]
-                    Button { controller.color = color; controller.erasing = false } label: {
-                        Circle().fill(Color(uiColor: color)).frame(width: 17, height: 17)
-                            .padding(3).overlay(Circle().stroke(controller.color.isEqual(color) ? green : .clear))
-                    }.accessibilityLabel(["墨色", "蓝色", "红色"][i])
-                }
-                Menu {
-                    Button("细") { controller.width = 1.8 }
-                    Button("中") { controller.width = 3 }
-                    Button("粗") { controller.width = 5 }
-                } label: { Image(systemName: "lineweight") }.accessibilityLabel("笔画粗细")
-                Button { controller.undo() } label: { Image(systemName: "arrow.uturn.backward") }.accessibilityLabel("撤销")
-                Button { controller.redo() } label: { Image(systemName: "arrow.uturn.forward") }.accessibilityLabel("重做")
-                Button { controller.resetView() } label: { Image(systemName: "arrow.counterclockwise.circle") }
+                colorControls(controller)
+                widthControls(controller)
+                Button { controller.undo() } label: { toolIcon("arrow.uturn.backward", caption: "撤销") }.accessibilityLabel("撤销")
+                Button { controller.redo() } label: { toolIcon("arrow.uturn.forward", caption: "重做") }.accessibilityLabel("重做")
+                Button { controller.resetView() } label: { toolIcon("arrow.counterclockwise.circle", caption: "复位") }
                     .accessibilityLabel("重置视图").accessibilityIdentifier("resetView")
-                Menu {
-                    Button { controller.grid.toggle() } label: {
-                        Label(controller.grid ? "隐藏方格" : "显示方格", systemImage: "square.grid.3x3")
-                    }
-                    Button { controller.pencilOnly.toggle() } label: {
-                        Label(controller.pencilOnly ? "改用电容笔 / 手指" : "改用仅 Apple Pencil", systemImage: "hand.draw")
-                    }
-                    Button(role: .destructive) { clearTarget = controller } label: {
-                        Label("清空本页笔迹", systemImage: "trash")
-                    }
-                } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("纸张选项")
+                Button(role: .destructive) { clearTarget = controller } label: {
+                    toolIcon("trash", caption: "清空").foregroundStyle(.red)
+                }.accessibilityLabel("清空本页笔迹").accessibilityIdentifier("clearPage")
+                Button { controller.grid.toggle() } label: {
+                    toolIcon("square.grid.3x3", caption: "方格")
+                        .foregroundStyle(controller.grid ? green : .secondary)
+                }.accessibilityLabel(controller.grid ? "隐藏方格" : "显示方格")
+                    .accessibilityIdentifier("toggleGrid")
+                Button { controller.pencilOnly.toggle() } label: {
+                    toolIcon(controller.pencilOnly ? "pencil.and.outline" : "hand.draw", caption: controller.pencilOnly ? "Pencil" : "触控")
+                }.accessibilityLabel(controller.pencilOnly ? "改用电容笔或手指" : "改用仅 Apple Pencil")
+                    .accessibilityIdentifier("inputMode")
                 if controller.kind == .question {
                     Button {
                         if let question = store.current {
                             UIPasteboard.general.string = question.category + " · 第 \(question.id) 题\n\n" + question.plain
                             copied = true
                         }
-                    } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc") }
+                    } label: { toolIcon(copied ? "checkmark" : "doc.on.doc", caption: copied ? "已复制" : "复制") }
                         .accessibilityLabel(copied ? "已复制" : "复制题目")
                     Button { fullscreen.toggle() } label: {
-                        Image(systemName: fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        toolIcon(fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", caption: "全屏")
                     }.accessibilityLabel(fullscreen ? "退出全屏" : "全屏做题")
                 }
+                Button {
+                    if let id = store.current?.id { store.setCompleted(!store.completed.contains(id)) }
+                } label: {
+                    toolIcon(store.completed.contains(store.current?.id ?? 0) ? "checkmark.square.fill" : "square", caption: "完成")
+                }.accessibilityLabel("本题完成")
+                HStack(spacing: 0) {
+                    Button { controller.selectPage(controller.page - 1) } label: { Image(systemName: "chevron.left") }
+                        .disabled(controller.page == 0).accessibilityLabel("上一张纸")
+                    Button { controller.selectPage(controller.page + 1) } label: { Image(systemName: "chevron.right") }
+                        .disabled(controller.page + 1 == controller.pageCount).accessibilityLabel("下一张纸")
+                }
+                Text("纸 \(controller.page + 1)/\(controller.pageCount)").font(.system(size: 10)).monospacedDigit()
+                Button { controller.addPage() } label: { toolIcon("plus.square", caption: "加纸") }
+                    .accessibilityLabel("增加批注纸")
             }
-            .padding(.vertical, 12)
-            .font(.system(size: 18)).frame(width: 48)
-            .buttonStyle(.borderless)
+            .padding(.vertical, 6).padding(.horizontal, 4)
+            .font(.system(size: 18)).frame(width: 76)
+            .buttonStyle(SidebarButtonStyle())
         }
-        .frame(width: 48)
+        .frame(width: 76)
         .background(.white)
     }
 
-    private func pageControls(_ controller: DrawingController) -> some View {
-        HStack(spacing: 10) {
-            Button { controller.selectPage(controller.page - 1) } label: { Image(systemName: "chevron.left") }
-                .disabled(controller.page == 0).accessibilityLabel("上一张纸")
-            Text("批注纸 \(controller.page + 1)/\(controller.pageCount)")
-            Button { controller.selectPage(controller.page + 1) } label: { Image(systemName: "chevron.right") }
-                .disabled(controller.page + 1 == controller.pageCount).accessibilityLabel("下一张纸")
-            Spacer(minLength: 0)
-            if let error = controller.saveError { Text(error).foregroundStyle(.red) }
-            Button { controller.addPage() } label: { Image(systemName: "plus.square") }.accessibilityLabel("增加批注纸")
+    private func toolIcon(_ name: String, caption: String) -> some View {
+        VStack(spacing: 1) {
+            Image(systemName: name)
+            Text(caption).font(.system(size: 9))
         }
-        .font(.system(size: 11)).padding(.horizontal, 12).frame(height: 28)
+    }
+
+    private func colorControls(_ controller: DrawingController) -> some View {
+        HStack(spacing: 1) {
+            ForEach(0..<3, id: \.self) { i in
+                let color: UIColor = [UIColor.darkGray, .systemBlue, .systemRed][i]
+                Button { controller.color = color; controller.erasing = false } label: {
+                    Circle().fill(Color(uiColor: color)).frame(width: 16, height: 16)
+                        .padding(3).overlay(Circle().stroke(controller.color.isEqual(color) ? green : .clear))
+                        .frame(width: 22, height: 28).contentShape(Rectangle())
+                }.accessibilityLabel(["墨色", "蓝色", "红色"][i])
+            }
+        }.buttonStyle(.plain)
+    }
+
+    private func widthControls(_ controller: DrawingController) -> some View {
+        HStack(spacing: 1) {
+            ForEach(0..<3, id: \.self) { i in
+                let width: CGFloat = [1.8, 3, 5][i]
+                Button { controller.width = width } label: {
+                    Circle().fill(green).frame(width: CGFloat(3 + i * 3), height: CGFloat(3 + i * 3))
+                        .frame(width: 22, height: 28)
+                        .background(controller.width == width ? green.opacity(0.12) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 5))
+                        .contentShape(Rectangle())
+                }.accessibilityLabel(["细笔", "中笔", "粗笔"][i])
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private func footer(_ question: Question) -> some View {
-        HStack(spacing: 16) {
-            Button { store.go(to: store.index - 1) } label: { Image(systemName: "chevron.left") }
+        HStack(spacing: 10) {
+            Button { store.go(to: store.index - 1) } label: {
+                Label("上一题", systemImage: "chevron.left").font(.system(size: 16, weight: .semibold))
+                    .frame(minWidth: 86, minHeight: 30)
+            }.buttonStyle(.bordered).controlSize(.large)
                 .disabled(store.index == 0).accessibilityLabel("上一题")
             Menu {
                 ForEach(store.categories, id: \.self) { category in
@@ -176,11 +223,11 @@ struct PracticeView: View {
             } label: {
                 Text("第 \(question.id) 题 / \(store.questions.count)").monospacedDigit()
             }.accessibilityIdentifier("questionPicker")
-            Button { store.go(to: store.index + 1) } label: { Image(systemName: "chevron.right") }
+            Button { store.go(to: store.index + 1) } label: {
+                HStack { Text("下一题"); Image(systemName: "chevron.right") }
+                    .font(.system(size: 16, weight: .semibold)).frame(minWidth: 86, minHeight: 30)
+            }.buttonStyle(.bordered).controlSize(.large)
                 .disabled(store.index + 1 == store.questions.count).accessibilityLabel("下一题")
-            Button { store.setCompleted(!store.completed.contains(question.id)) } label: {
-                Image(systemName: store.completed.contains(question.id) ? "checkmark.square.fill" : "square")
-            }.accessibilityLabel("本题完成")
             Spacer(minLength: 0)
             Text("双指移动 / 缩放").font(.system(size: 10)).foregroundStyle(.secondary)
             Button(showAnswer ? "收起答案" : "查看答案") {
@@ -189,7 +236,7 @@ struct PracticeView: View {
             .accessibilityIdentifier("toggleAnswer")
             .buttonStyle(.borderedProminent)
         }
-        .font(.system(size: 13)).padding(.horizontal, 12).frame(height: 42)
+        .font(.system(size: 13)).padding(.horizontal, 12).frame(height: 64)
         .background(.white)
     }
 

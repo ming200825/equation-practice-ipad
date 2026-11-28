@@ -15,7 +15,16 @@ final class WorksheetTests: XCTestCase {
         let landscapeLayout = NSPredicate { _, _ in app.frame.width > app.frame.height && sheet.frame.width > sheet.frame.height }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: landscapeLayout, object: nil)], timeout: 10), .completed)
         XCTAssertTrue(app.buttons["退出全屏"].exists)
-        app.buttons["resetView"].tap()
+        expectValue(sheet, "缩放 100%")
+        expectValue(sheet, "纸张位于顶部")
+        for name in ["清空本页笔迹", "细笔", "中笔", "粗笔", "隐藏方格", "改用仅 Apple Pencil", "增加批注纸", "本题完成"] {
+            XCTAssertTrue(app.buttons[name].isHittable, "Left-side tool should be directly visible: \(name)")
+        }
+        XCTAssertFalse(app.buttons["纸张选项"].exists)
+        for name in ["上一题", "下一题"] {
+            XCTAssertGreaterThanOrEqual(app.buttons[name].frame.width, 96)
+            XCTAssertGreaterThanOrEqual(app.buttons[name].frame.height, 44)
+        }
         let originalFrame = sheet.frame
         expectValue(sheet, "答案已隐藏")
 
@@ -81,11 +90,25 @@ final class WorksheetTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let portraitLayout = NSPredicate { _, _ in app.frame.height > app.frame.width && sheet.frame.height > sheet.frame.width }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: portraitLayout, object: nil)], timeout: 10), .completed)
-        app.buttons["resetView"].tap()
+        expectValue(sheet, "缩放 100%")
+        expectValue(sheet, "纸张位于顶部")
         stroke(sheet, from: CGVector(dx: 0.20, dy: 0.90), to: CGVector(dx: 0.60, dy: 0.93))
         stroke(sheet, from: CGVector(dx: 0.72, dy: 0.90), to: CGVector(dx: 0.95, dy: 0.93))
         expectValue(sheet, "笔迹 10 笔")
         capture("same-paper-portrait-bottom-ink")
+        sheet.pinch(withScale: 4, velocity: 0.5)
+        let magnifiedPortrait = NSPredicate { _, _ in !(sheet.value as? String ?? "").contains("缩放 100%") }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: magnifiedPortrait, object: nil)], timeout: 5), .completed)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: landscapeLayout, object: nil)], timeout: 10), .completed)
+        expectValue(sheet, "缩放 100%")
+        expectValue(sheet, "纸张位于顶部")
+        expectValue(sheet, "笔迹 10 笔")
+        capture("automatic-reset-after-portrait-to-landscape")
+        app.buttons["clearPage"].tap()
+        XCTAssertTrue(app.staticTexts["清空本页笔迹？"].waitForExistence(timeout: 5))
+        app.buttons["cancelClear"].tap()
+        expectValue(sheet, "笔迹 10 笔")
         app.buttons["下一题"].tap()
         expectValue(sheet, "答案已隐藏")
         app.buttons["上一题"].tap()
