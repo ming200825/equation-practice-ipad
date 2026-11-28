@@ -95,6 +95,13 @@ jobs:
           let diagramInk = try PKDrawing(data: Data(contentsOf: diagramURL))
           print("Illustrated answer: \(diagramInk.strokes.count) saved annotation strokes")
           if diagramInk.strokes.isEmpty { exit(1) }
+          for (file, minimum, rightMinimum) in [("q2-p0.drawing", 7, 4), ("q2-p1.drawing", 1, 1), ("q3-p0.drawing", 3, 3)] {
+              let pageURL = url.deletingLastPathComponent().appendingPathComponent(file)
+              let page = try PKDrawing(data: Data(contentsOf: pageURL))
+              let right = page.strokes.filter { $0.renderBounds.midX >= 660 }.count
+              print("\(file): \(page.strokes.count) saved strokes, including \(right) on the right")
+              if page.strokes.count < minimum || right < rightMinimum { exit(1) }
+          }
           SWIFT
           swift /tmp/verify-ink.swift "$APP_DATA"
       - name: Export simulator screenshots

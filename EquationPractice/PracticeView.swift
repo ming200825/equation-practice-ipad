@@ -19,12 +19,13 @@ struct PracticeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var fullscreen = true
     @State private var showAnswer = false
+    @State private var showPassword = false
     @State private var answerHTML: String?
     @State private var password = ""
     @State private var passwordError = ""
     @State private var unlocking = false
     @State private var unlockAttempt = UUID()
-    @State private var clearTarget: DrawingController?
+    @State private var showClearConfirmation = false
     @State private var copied = false
 
     private let green = Color(red: 0.09, green: 0.42, blue: 0.36)
@@ -39,6 +40,7 @@ struct PracticeView: View {
                         drawingToolbar(drawing)
                         VStack(spacing: 0) {
                             NativeWorksheet(controller: drawing, html: question.html, answerHTML: answerHTML)
+                                .id(drawing.revision)
                                 .clipped()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .overlay(alignment: .bottom) {
@@ -67,35 +69,13 @@ struct PracticeView: View {
             drawing.load(question: store.current?.id ?? 1)
         }
         .onChange(of: store.index) { _, _ in
-            resetAnswer(); showAnswer = false; copied = false; clearTarget = nil
+            resetAnswer(); showAnswer = false; showPassword = false; copied = false; showClearConfirmation = false
             drawing.load(question: store.current?.id ?? 1)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { drawing.flush() }
         }
         .onDisappear { drawing.flush() }
-        .overlay {
-            if showAnswer && answerHTML == nil { answerPasswordPrompt }
-            if let target = clearTarget {
-                ZStack {
-                    Color.black.opacity(0.24).ignoresSafeArea()
-                    VStack(spacing: 18) {
-                        Text("清空本页笔迹？").font(.headline)
-                        Text("清除本页全部笔迹（含右侧底稿），题目、解析和其他页保留。")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        HStack(spacing: 24) {
-                            Button("取消") { clearTarget = nil }.buttonStyle(.bordered)
-                                .accessibilityIdentifier("cancelClear")
-                            Button("清空笔迹", role: .destructive) { target.clear(); clearTarget = nil }
-                                .buttonStyle(.borderedProminent).tint(.red)
-                        }
-                    }
-                    .padding(24).frame(maxWidth: 390)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                    .padding(20)
-                }
-            }
-        }
     }
 
     private func navigation(_ question: Question) -> some View {
@@ -122,9 +102,13 @@ struct PracticeView: View {
                 Button { controller.redo() } label: { toolIcon("arrow.uturn.forward", caption: "重做") }.accessibilityLabel("重做")
                 Button { controller.resetView() } label: { toolIcon("arrow.counterclockwise.circle", caption: "复位") }
                     .accessibilityLabel("重置视图").accessibilityIdentifier("resetView")
-                Button(role: .destructive) { clearTarget = controller } label: {
+                Button(role: .destructive) { showClearConfirmation = true } label: {
                     toolIcon("trash", caption: "清空").foregroundStyle(.red)
                 }.accessibilityLabel("清空本页笔迹").accessibilityIdentifier("clearPage")
+                    .popover(isPresented: $showClearConfirmation, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
+                        clearConfirmation(controller)
+                            .presentationCompactAdaptation(.popover)
+                    }
                 Button { controller.grid.toggle() } label: {
                     toolIcon("square.grid.3x3", caption: "方格")
                         .foregroundStyle(controller.grid ? green : .secondary)
@@ -231,38 +215,60 @@ struct PracticeView: View {
             Spacer(minLength: 0)
             Text("双指移动 / 缩放").font(.system(size: 10)).foregroundStyle(.secondary)
             Button(showAnswer ? "收起答案" : "查看答案") {
-                resetAnswer(); showAnswer.toggle()
+                resetAnswer()
+                if showAnswer { showAnswer = false } else { showPassword = true }
             }
             .accessibilityIdentifier("toggleAnswer")
             .buttonStyle(.borderedProminent)
+            .popover(isPresented: $showPassword, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                answerPasswordPrompt
+                    .presentationCompactAdaptation(.popover)
+                    .onDisappear {
+                        if answerHTML == nil { resetAnswer() }
+                    }
+            }
         }
         .font(.system(size: 13)).padding(.horizontal, 12).frame(height: 64)
         .background(.white)
     }
 
     private var answerPasswordPrompt: some View {
-        ZStack {
-            Color.black.opacity(0.24).ignoresSafeArea()
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("查看本题答案").font(.headline)
-                    Text("输入密码后，答案会显示在同一张纸的右侧。")
-                        .font(.caption).foregroundStyle(.secondary)
-                    SecureField("查看密码", text: $password)
-                        .accessibilityIdentifier("answerPassword")
-                        .keyboardType(.numberPad).textContentType(.none)
-                        .textFieldStyle(.roundedBorder).onSubmit(unlock)
-                    if !passwordError.isEmpty { Text(passwordError).font(.caption).foregroundStyle(.red) }
-                    Button(unlocking ? "正在解锁…" : "解锁本题答案", action: unlock)
-                        .accessibilityIdentifier("unlockAnswer")
-                        .buttonStyle(.borderedProminent).disabled(unlocking || password.isEmpty)
-                    Text("右侧底稿始终可以书写，显示和隐藏答案不会移动笔迹。")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("取消") { resetAnswer(); showAnswer = false }
-                        .frame(maxWidth: .infinity)
-                }.padding(24).frame(maxWidth: 380)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                    .padding(20)
-        }
+        VStack(alignment: .leading, spacing: 14) {
+            Text("查看本题答案").font(.headline)
+            Text("输入密码后，答案会显示在同一张纸的右侧。")
+                .font(.caption).foregroundStyle(.secondary)
+            SecureField("查看密码", text: $password)
+                .accessibilityIdentifier("answerPassword")
+                .keyboardType(.numberPad).textContentType(.none)
+                .textFieldStyle(.roundedBorder).onSubmit(unlock)
+            if !passwordError.isEmpty { Text(passwordError).font(.caption).foregroundStyle(.red) }
+            Button(unlocking ? "正在解锁…" : "解锁本题答案", action: unlock)
+                .accessibilityIdentifier("unlockAnswer")
+                .buttonStyle(.borderedProminent).disabled(unlocking || password.isEmpty)
+            Text("右侧底稿始终可以书写，显示和隐藏答案不会移动笔迹。")
+                .font(.caption).foregroundStyle(.secondary)
+            Button("取消") { resetAnswer(); showPassword = false }
+                .accessibilityIdentifier("cancelPassword")
+                .frame(maxWidth: .infinity)
+        }.padding(22).frame(width: 340)
+            .tint(green)
+    }
+
+    private func clearConfirmation(_ controller: DrawingController) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("清空本页笔迹？").font(.headline)
+            Text("清除本页全部笔迹（含右侧底稿），题目、解析和其他页保留。")
+                .font(.subheadline).foregroundStyle(.secondary)
+            HStack {
+                Button("取消") { showClearConfirmation = false }
+                    .buttonStyle(.bordered).accessibilityIdentifier("cancelClear")
+                Spacer()
+                Button("清空笔迹", role: .destructive) {
+                    controller.clear(); showClearConfirmation = false
+                }.buttonStyle(.borderedProminent).tint(.red)
+                    .accessibilityIdentifier("confirmClear")
+            }
+        }.padding(22).frame(width: 320).tint(green)
     }
 
     private func resetAnswer() {
@@ -280,7 +286,7 @@ struct PracticeView: View {
                     try locked.unlock(password: entered)
                 }.value
                 guard unlockAttempt == attempt else { return }
-                answerHTML = html; password = ""; unlocking = false
+                answerHTML = html; showAnswer = true; showPassword = false; password = ""; unlocking = false
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             } catch {
                 guard unlockAttempt == attempt else { return }

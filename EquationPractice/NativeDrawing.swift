@@ -123,12 +123,15 @@ final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate 
     }
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-        guard !isLoading else { return }
+        guard canvasView === canvas, !isLoading else { return }
         dirty = true
         pendingSave?.cancel()
     }
 
-    func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) { scheduleSave() }
+    func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+        guard canvasView === canvas else { return }
+        scheduleSave()
+    }
 
     private func scheduleSave() {
         pendingSave?.cancel()
@@ -176,6 +179,14 @@ struct NativeWorksheet: UIViewRepresentable {
 
     func updateUIView(_ view: WorksheetView, context: Context) {
         view.configure(html: html, answerHTML: answerHTML)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WorksheetView, context: Context) -> CGSize? {
+        guard let width = proposal.width, let height = proposal.height,
+              width.isFinite, height.isFinite else { return nil }
+        // The native input surface fills the whole available worksheet, even
+        // when a new question's typeset content occupies only a small corner.
+        return CGSize(width: max(0, width), height: max(0, height))
     }
 }
 
@@ -244,6 +255,8 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
 
         ink.backgroundColor = .clear
         ink.isOpaque = false
+        ink.isUserInteractionEnabled = true
+        ink.isMultipleTouchEnabled = true
         ink.contentInsetAdjustmentBehavior = .never
         ink.bounces = false
         ink.bouncesZoom = false
