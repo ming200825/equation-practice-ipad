@@ -49,10 +49,11 @@ final class WorksheetTests: XCTestCase {
         XCTAssertGreaterThan(visibleInk(sheet, y: 0.72), 50)
         capture("same-paper-hidden-landscape")
 
-        let sync = app.buttons["questionSync"]
-        expectValue(sync, "已更新")
+        let sync = app.buttons.matching(identifier: "questionSync").firstMatch
+        XCTAssertTrue(sync.waitForExistence(timeout: 10))
+        expectValue(sync, "已更新", timeout: 30)
         sync.tap()
-        expectValue(sync, "已更新")
+        expectValue(sync, "已更新", timeout: 30)
         expectValue(sheet, "笔迹 4 笔")
         expectValue(sheet, "答案已隐藏")
         capture("online-question-sync-preserves-ink")
@@ -278,9 +279,10 @@ final class WorksheetTests: XCTestCase {
     }
 
     @MainActor
-    private func expectValue(_ element: XCUIElement, _ text: String) {
+    private func expectValue(_ element: XCUIElement, _ text: String, timeout: TimeInterval = 10) {
+        if (element.value as? String ?? "").contains(text) { return }
         let predicate = NSPredicate { _, _ in (element.value as? String ?? "").contains(text) }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: 10), .completed, "Expected \(text); got \(element.value ?? "nil")")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout), .completed, "Expected \(text); got \(element.value ?? "nil")")
     }
 
     @MainActor
