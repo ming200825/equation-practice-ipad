@@ -26,6 +26,10 @@ final class WorksheetTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(app.buttons[name].frame.height, 44)
         }
         let originalFrame = sheet.frame
+        XCTAssertEqual(sheet.frame.maxY, app.frame.maxY, accuracy: 1, "Paper must reach the bottom screen edge")
+        for name in ["下一题", "toggleAnswer"] {
+            XCTAssertTrue(sheet.frame.contains(app.buttons[name].frame), "Navigation should float inside the paper")
+        }
         expectValue(sheet, "答案已隐藏")
 
         // All regions share one native canvas; the right margin is reserved.
@@ -35,7 +39,8 @@ final class WorksheetTests: XCTestCase {
         stroke(sheet, from: CGVector(dx: 0.51, dy: 0.10), to: CGVector(dx: 0.61, dy: 0.25))
         capture("initial-second-stroke")
         expectValue(sheet, "笔迹 2 笔")
-        stroke(sheet, from: CGVector(dx: 0.20, dy: 0.45), to: CGVector(dx: 0.50, dy: 0.52))
+        // The empty gap beside the floating buttons remains writable.
+        stroke(sheet, from: CGVector(dx: 0.48, dy: 0.965), to: CGVector(dx: 0.62, dy: 0.97))
         capture("initial-third-stroke")
         expectValue(sheet, "笔迹 3 笔")
         // The right margin remains writable before entering any password.
@@ -175,6 +180,16 @@ final class WorksheetTests: XCTestCase {
         stroke(sheet, from: CGVector(dx: 0.84, dy: 0.90), to: CGVector(dx: 0.98, dy: 0.96))
         expectValue(sheet, "笔迹 3 笔")
         capture("question-three-full-right-edge")
+        sheet.pinch(withScale: 0.25, velocity: -0.5)
+        expectValue(sheet, "缩放 50%")
+        stroke(sheet, from: CGVector(dx: 0.80, dy: 0.64), to: CGVector(dx: 0.98, dy: 0.70))
+        expectValue(sheet, "笔迹 4 笔")
+        XCTAssertGreaterThan(visibleInk(sheet, y: 0.62), 50, "New paper exposed by zooming out must display ink")
+        capture("zoomed-out-extended-paper-right-edge")
+        app.buttons["resetView"].tap()
+        expectValue(sheet, "缩放 100%")
+        expectValue(sheet, "纸张位于顶部")
+        expectValue(sheet, "笔迹 4 笔")
         app.buttons["上一题"].tap()
         expectValue(sheet, "笔迹 7 笔")
         app.buttons["上一题"].tap()

@@ -7,3 +7,5 @@ dist/
 xcuserdata/
 .DS_Store
 backups/
+__pycache__/
+*.pyc

@@ -1,6 +1,7 @@
 import SwiftUI
 import PencilKit
 import WebKit
+import QuartzCore
 
 @MainActor
 final class DrawingController: NSObject, ObservableObject, PKCanvasViewDelegate {
@@ -328,11 +329,12 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         if ink.frame != bounds { ink.frame = bounds }
 
         let fit = bounds.width / controller.paperWidth
-        let inkBottom = ink.drawing.bounds.isNull ? 0 : ink.drawing.bounds.maxY + 80
-        let viewportHeight = bounds.height / fit
-        // The reserved right margin and paper extent do not depend on unlocking.
-        paperSize = CGSize(width: controller.paperWidth,
-                           height: max(6000, contentHeight * 0.65 + 800, inkBottom, viewportHeight))
+        let resetting = needsInitialScale || viewportChanged
+        let scale = resetting ? fit : ink.zoomScale
+        let offset = resetting ? CGPoint.zero : ink.contentOffset
+        // Grow the actual paper as well as PencilKit's input extent. The base
+        // width used by Reset remains fixed, so existing ink never moves.
+        paperSize = expandedPaperSize(scale: scale, offset: offset)
         paper.bounds = CGRect(origin: .zero, size: paperSize)
         answerLayer.bounds = paper.bounds
         grid.frame = paper.bounds
@@ -350,7 +352,7 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         if ink.minimumZoomScale != minScale { ink.minimumZoomScale = minScale }
         let maximum = max(3, fit * 4)
         if ink.maximumZoomScale != maximum { ink.maximumZoomScale = maximum }
-        if needsInitialScale || viewportChanged {
+        if resetting {
             // Rotation resets the viewport only; saved paper coordinates and
             // ink remain untouched. Refit on every transition layout pass so
             // the final orientation always starts at the paper's top left.
@@ -371,6 +373,35 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         CGSize(width: paperSize.width * ink.zoomScale, height: paperSize.height * ink.zoomScale)
     }
 
+    private func expandedPaperSize(scale: CGFloat, offset: CGPoint) -> CGSize {
+        let scale = max(scale, 0.01)
+        let right = (max(0, offset.x) + bounds.width) / scale
+        let bottom = (max(0, offset.y) + bounds.height) / scale
+        let inkBounds = ink.drawing.bounds
+        let inkRight = inkBounds.isNull ? 0 : inkBounds.maxX + 80
+        let inkBottom = inkBounds.isNull ? 0 : inkBounds.maxY + 80
+        // A few spare grid cells allow panning to reveal more writable paper.
+        // Snap growth to grid cells to avoid resizing on every scroll pixel.
+        return CGSize(width: max(controller.paperWidth, paperSize.width, inkRight, ceil((right + 96) / 24) * 24),
+                      height: max(6000, paperSize.height, contentHeight * 0.65 + 800, inkBottom,
+                                  ceil((bottom + 96) / 24) * 24))
+    }
+
+    private func extendPaperToViewport() {
+        guard !layingOut, paperSize.width > 0 else { return }
+        let expanded = expandedPaperSize(scale: ink.zoomScale, offset: ink.contentOffset)
+        guard expanded != paperSize else { return }
+        layingOut = true
+        paperSize = expanded
+        paper.bounds.size = expanded
+        answerLayer.bounds.size = expanded
+        grid.frame = paper.bounds
+        answerImages.frame = paper.bounds
+        ink.contentSize = scaledPaperSize
+        layingOut = false
+        setNeedsLayout()
+    }
+
     private func synchronizePaper() {
         guard paperSize.width > 0 else { return }
         for layer in [paper, answerLayer] {
@@ -386,10 +417,14 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
         ink.accessibilityValue = "\(answerVisible ? "答案已显示" : "答案已隐藏")，缩放 \(percent)%，\(position)，笔迹 \(ink.drawing.strokes.count) 笔"
     }
 
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { synchronizePaper() }
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        extendPaperToViewport()
+        synchronizePaper()
+    }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         if !layingOut {
+            extendPaperToViewport()
             // Keep the native drawable extent in sync throughout zoom, rather
             // than updating only the visible HTML background.
             ink.contentSize = scaledPaperSize
@@ -408,6 +443,7 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { finishViewportGesture() }
 
     private func finishViewportGesture() {
+        extendPaperToViewport()
         ink.contentSize = scaledPaperSize
         // Clear a cancelled drawing recognizer after a two-finger gesture, so
         // the next capacitive-pen stroke starts a fresh native drawing gesture.
@@ -482,23 +518,33 @@ final class WorksheetView: UIView, PKCanvasViewDelegate, WKNavigationDelegate {
     }
 }
 
+private final class WorksheetGridLayer: CATiledLayer {
+    override class func fadeDuration() -> CFTimeInterval { 0 }
+}
+
 private final class WorksheetGrid: UIView {
+    override class var layerClass: AnyClass { WorksheetGridLayer.self }
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         isOpaque = false
         contentMode = .redraw
+        if let tiled = layer as? CATiledLayer {
+            tiled.tileSize = CGSize(width: 512, height: 512)
+            tiled.levelsOfDetail = 3
+            tiled.levelsOfDetailBias = 3
+        }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
         context.setStrokeColor(UIColor(red: 0.91, green: 0.94, blue: 0.90, alpha: 1).cgColor)
         context.setLineWidth(0.6)
-        for x in stride(from: CGFloat(0), through: bounds.width, by: 24) {
-            context.move(to: CGPoint(x: x, y: 0)); context.addLine(to: CGPoint(x: x, y: bounds.height))
+        for x in stride(from: floor(rect.minX / 24) * 24, through: rect.maxX, by: 24) {
+            context.move(to: CGPoint(x: x, y: rect.minY)); context.addLine(to: CGPoint(x: x, y: rect.maxY))
         }
-        for y in stride(from: CGFloat(0), through: bounds.height, by: 24) {
-            context.move(to: CGPoint(x: 0, y: y)); context.addLine(to: CGPoint(x: bounds.width, y: y))
+        for y in stride(from: floor(rect.minY / 24) * 24, through: rect.maxY, by: 24) {
+            context.move(to: CGPoint(x: rect.minX, y: y)); context.addLine(to: CGPoint(x: rect.maxX, y: y))
         }
         context.strokePath()
     }

@@ -32,7 +32,7 @@ struct PracticeView: View {
     private let background = Color(red: 0.96, green: 0.96, blue: 0.94)
 
     var body: some View {
-        GeometryReader { _ in
+        GeometryReader { geometry in
             if let question = store.current {
                 VStack(spacing: fullscreen ? 0 : 7) {
                     if !fullscreen { navigation(question) }
@@ -44,6 +44,11 @@ struct PracticeView: View {
                                 .clipped()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .overlay(alignment: .bottom) {
+                                paperControls(question)
+                                    .padding(.horizontal, 12)
+                                    .padding(.bottom, max(20, geometry.safeAreaInsets.bottom + 8))
+                            }
+                            .overlay(alignment: .top) {
                                 if let error = drawing.saveError {
                                     Text(error).font(.caption).foregroundStyle(.red)
                                         .padding(8).background(.white)
@@ -53,7 +58,6 @@ struct PracticeView: View {
                     }
                     .background(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    footer(question)
                 }
                 .padding(fullscreen ? 0 : 10)
             } else {
@@ -61,6 +65,7 @@ struct PracticeView: View {
             }
         }
         .background(background)
+        .ignoresSafeArea(.container, edges: fullscreen ? .bottom : [])
         .ignoresSafeArea(.keyboard)
         .tint(green)
         .statusBarHidden(fullscreen)
@@ -189,7 +194,9 @@ struct PracticeView: View {
         .buttonStyle(.plain)
     }
 
-    private func footer(_ question: Question) -> some View {
+    private func paperControls(_ question: Question) -> some View {
+        // Only the individual controls have backgrounds. The gaps in this
+        // overlay pass touches through to the full-height paper underneath.
         HStack(spacing: 10) {
             Button { store.go(to: store.index - 1) } label: {
                 Label("上一题", systemImage: "chevron.left").font(.system(size: 16, weight: .semibold))
@@ -206,6 +213,8 @@ struct PracticeView: View {
                 }
             } label: {
                 Text("第 \(question.id) 题 / \(store.questions.count)").monospacedDigit()
+                    .padding(.horizontal, 10).padding(.vertical, 9)
+                    .background(.regularMaterial, in: Capsule())
             }.accessibilityIdentifier("questionPicker")
             Button { store.go(to: store.index + 1) } label: {
                 HStack { Text("下一题"); Image(systemName: "chevron.right") }
@@ -214,6 +223,7 @@ struct PracticeView: View {
                 .disabled(store.index + 1 == store.questions.count).accessibilityLabel("下一题")
             Spacer(minLength: 0)
             Text("双指移动 / 缩放").font(.system(size: 10)).foregroundStyle(.secondary)
+                .allowsHitTesting(false)
             Button(showAnswer ? "收起答案" : "查看答案") {
                 resetAnswer()
                 if showAnswer { showAnswer = false } else { showPassword = true }
@@ -228,8 +238,8 @@ struct PracticeView: View {
                     }
             }
         }
-        .font(.system(size: 13)).padding(.horizontal, 12).frame(height: 64)
-        .background(.white)
+        .font(.system(size: 13))
+        .buttonBorderShape(.capsule)
     }
 
     private var answerPasswordPrompt: some View {
