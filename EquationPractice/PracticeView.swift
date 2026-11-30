@@ -73,7 +73,7 @@ struct PracticeView: View {
         .onAppear {
             drawing.load(question: store.current?.id ?? 1)
         }
-        .onChange(of: store.index) { _, _ in
+        .onChange(of: store.current?.id) { _, _ in
             resetAnswer(); showAnswer = false; showPassword = false; copied = false; showClearConfirmation = false
             drawing.load(question: store.current?.id ?? 1)
         }
