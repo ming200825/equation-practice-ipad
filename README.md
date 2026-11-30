@@ -1,6 +1,6 @@
 # 方程练习室：iPad App + Go 题库
 
-本地项目：`E:\P\ios\ipad-native`。公开仓库：https://github.com/ming200825/equation-practice-ipad 。当前源码为 1.7（构建 12），加入 Go 数据库题库接口和离线缓存；源码导出包为 `E:\P\ios\ipad-native-source.zip`。安装包、截图和验证报告保存在 Git 忽略的 `dist/` 下。新版本的实际构建结果以交付说明为准。
+本地项目：`E:\P\ios\ipad-native`。公开仓库：https://github.com/ming200825/equation-practice-ipad 。当前版本为 1.7（构建 12），加入 Go 数据库题库接口和离线缓存，设备编译与完整模拟器回归均已通过；源码导出包为 `E:\P\ios\ipad-native-source.zip`。默认安装包为 `dist/EquationPractice-unsigned.ipa`，各版本安装包、截图和验证报告保存在 Git 忽略的 `dist/` 下。
 
 ## 做题与手写
 
@@ -32,7 +32,7 @@ App 启动时同步线上题库，也可以在左侧点击“更新题库”。�
 
 工作流使用 GitHub macOS 运行器和 Xcode，生成未签名 IPA，不需要 Apple ID 或签名证书。独立的 `worksheet-check` 检查模拟器书写、答案、Popover、缩放、旋转和保存；测试密码从仓库 Secret 传入。`Check Go question API` 工作流负责 Go 测试、静态检查和 Linux ARM64 编译，不使用线上数据库凭据。
 
-1.6 的设备编译和完整模拟器回归已经通过：[成功验证](https://github.com/ming200825/equation-practice-ipad/actions/runs/46401671325)。回归包含：底部浮动按钮及空隙书写、缩小后纸张扩展区域书写、切题和加纸后的右侧书写、密码和清空气泡、答案显隐、双指缩放后继续写、横竖屏复位和笔迹保存。此前一次模拟器运行在第一笔处失败，原代码重跑通过；真实电容笔手感仍以 iPad 上的体验为准。
+1.7 的设备编译和完整模拟器回归已经通过：[成功验证](https://github.com/ming200825/equation-practice-ipad/actions/runs/46408384681)。验证包括：在线同步前后保留 4 笔笔迹及隐藏答案状态；线上题库缓存与审校快照完全一致；底部浮动按钮空隙书写；缩小后扩展区域书写；切题和加纸后的右侧书写；密码和清空气泡；答案显隐及配图批注；双指缩放后继续写；横竖屏复位和重启后保存笔迹。1.6 的完整验证记录也保留：[1.6 验证](https://github.com/ming200825/equation-practice-ipad/actions/runs/46401671325)。真实电容笔手感仍以 iPad 上的体验为准。
 
 Go 接口已通过本地测试、`go vet` 和 ARM64 交叉编译；线上 HTTPS 返回的题库与本地审校快照逐项一致。专用数据库账号不能读写支付订单表，也没有数据库级 CREATE 权限；重复导入已验证。
 
