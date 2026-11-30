@@ -1,6 +1,6 @@
 # 方程练习室：iPad App
 
-本地项目统一位于 `E:\P\ios\ipad-native`，最新源码为 1.6（构建 11）。本次编译完成后安装包保存到 `dist/shared-paper-1.6/EquationPractice-unsigned.ipa`，源码压缩包位于 `E:\P\ios\ipad-native-source.zip`。历史安装包及旧源码备份保留在 `dist/`、`backups/` 中。
+本地项目统一位于 `E:\P\ios\ipad-native`，最新源码为 1.6（构建 11），源码压缩包位于 `E:\P\ios\ipad-native-source.zip`。本次云端编译因 GitHub 账户计费限制未启动，尚未生成 1.6 安装包；现有默认 `dist/EquationPractice-unsigned.ipa` 仍为 1.5，不包含本次改动。历史安装包及旧源码备份保留在 `dist/`、`backups/` 中。
 
 这是独立的 iPadOS 17+ 工程，使用 SwiftUI 界面和 Apple PencilKit 原生手写组件。题目、表格、配图和解析使用内置 WebKit 排版；手写操作不经过网页 canvas。81 道题、16 类和加密答案都内置在应用中，安装后无需服务器或网络。
 
@@ -42,7 +42,7 @@
 
 ## 验证范围
 
-1.6 将底部导航和答案按钮浮在纸上，并让底稿和原生输入范围随缩放、拖动同步扩展，保留原纸张坐标与重置视图的基准大小。方格使用分块绘制，避免扩展纸张时创建整张巨大位图。数学字符已完成本地检查，详见 [字符核对记录](MATH_AUDIT.md)；Xcode 构建和新增的底部空白书写、缩小后延伸区域书写检查待云端运行完成。
+1.6 将底部导航和答案按钮浮在纸上，并让底稿和原生输入范围随缩放、拖动同步扩展，保留原纸张坐标与重置视图的基准大小。方格使用分块绘制，避免扩展纸张时创建整张巨大位图。数学字符已完成本地检查，详见 [字符核对记录](MATH_AUDIT.md)。[本次构建记录](https://github.com/ming200825/equation-practice-ipad/actions/runs/46397955316) 的两个任务均被 GitHub 账户付款或 Actions 消费限额阻止启动，因此尚未进行 1.6 的 Xcode 编译和新增的底部空白书写、缩小后延伸区域书写检查。处理 Billing & plans 后，重新运行该记录即可继续构建与验证。
 
 1.5（构建 10）已成功完成 iOS 设备目标编译和 IPA 打包：[构建记录](https://github.com/ming200825/equation-practice-ipad/actions/runs/46138352877)。该安装包的 App 源码和工程配置与 1.5 版本一致，已核对 IPA 完整性、版本号和应用标识。
 
