@@ -49,6 +49,14 @@ final class WorksheetTests: XCTestCase {
         XCTAssertGreaterThan(visibleInk(sheet, y: 0.72), 50)
         capture("same-paper-hidden-landscape")
 
+        let sync = app.buttons["questionSync"]
+        expectValue(sync, "已更新")
+        sync.tap()
+        expectValue(sync, "已更新")
+        expectValue(sheet, "笔迹 4 笔")
+        expectValue(sheet, "答案已隐藏")
+        capture("online-question-sync-preserves-ink")
+
         app.buttons["toggleAnswer"].tap()
         XCTAssertTrue(app.staticTexts["查看本题答案"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.alerts.count, 0)

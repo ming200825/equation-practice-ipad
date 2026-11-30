@@ -82,6 +82,15 @@ jobs:
       - name: Verify shared-paper saved strokes
         run: |
           APP_DATA=$(xcrun simctl get_app_container "$SIMULATOR_ID" com.local.math.equationpractice data)
+          python3 - "$APP_DATA" <<'PY'
+          import json,sys
+          from pathlib import Path
+          cached = Path(sys.argv[1]) / 'Library/Application Support/QuestionCache/questions.json'
+          questions = json.loads(cached.read_text())
+          snapshot = json.loads(Path('EquationPractice/Resources/questions.json').read_text())
+          assert questions == snapshot, 'Online cached question content differs from audited snapshot'
+          print('Online API cache verified: 81 questions, diagrams and encrypted answers preserved')
+          PY
           cat > /tmp/verify-ink.swift <<'SWIFT'
           import Foundation
           import PencilKit

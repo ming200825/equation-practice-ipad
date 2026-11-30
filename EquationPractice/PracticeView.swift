@@ -137,7 +137,8 @@ struct PracticeView: View {
                         .accessibilityLabel(copied ? "已复制" : "复制题目")
                     Button { Task { await store.refresh() } } label: {
                         toolIcon("arrow.triangle.2.circlepath", caption: store.syncStatus)
-                    }.accessibilityLabel("更新题库").disabled(store.refreshing)
+                    }.accessibilityLabel("更新题库").accessibilityIdentifier("questionSync")
+                        .accessibilityValue(store.syncStatus).disabled(store.refreshing)
                     Button { fullscreen.toggle() } label: {
                         toolIcon(fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", caption: "全屏")
                     }.accessibilityLabel(fullscreen ? "退出全屏" : "全屏做题")
