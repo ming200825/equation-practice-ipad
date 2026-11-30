@@ -81,6 +81,10 @@ struct PracticeView: View {
             if phase != .active { drawing.flush() }
         }
         .onDisappear { drawing.flush() }
+        .task { await store.refresh() }
+        .onChange(of: store.current?.html) { _, _ in
+            resetAnswer(); showAnswer = false; showPassword = false
+        }
     }
 
     private func navigation(_ question: Question) -> some View {
@@ -131,6 +135,9 @@ struct PracticeView: View {
                         }
                     } label: { toolIcon(copied ? "checkmark" : "doc.on.doc", caption: copied ? "已复制" : "复制") }
                         .accessibilityLabel(copied ? "已复制" : "复制题目")
+                    Button { Task { await store.refresh() } } label: {
+                        toolIcon("arrow.triangle.2.circlepath", caption: store.syncStatus)
+                    }.accessibilityLabel("更新题库").disabled(store.refreshing)
                     Button { fullscreen.toggle() } label: {
                         toolIcon(fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", caption: "全屏")
                     }.accessibilityLabel(fullscreen ? "退出全屏" : "全屏做题")
@@ -207,7 +214,7 @@ struct PracticeView: View {
                 ForEach(store.categories, id: \.self) { category in
                     Menu(category) {
                         ForEach(store.questions.filter { $0.category == category }) { q in
-                            Button("第 \(q.id) 题") { store.go(to: q.id - 1) }
+                            Button("第 \(q.id) 题") { store.go(toQuestionID: q.id) }
                         }
                     }
                 }

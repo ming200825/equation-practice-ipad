@@ -8,4 +8,6 @@
 
 GitHub Actions 只编译、测试和打包源码，不需要 Apple ID、Apple ID 密码、数据库密码或签名私钥。部署服务使用服务器上独立的私有环境文件；如以后使用 Actions 部署，敏感值应由 GitHub Secrets 提供。
 
+UI 回归测试的答案密码通过 `EQUATION_TEST_ANSWER_PASSWORD` 仓库 Secret 传入，不再在测试源码内写明。此前版本曾在测试源码中包含练习答案密码，移除当前文件中的文字不会删除历史记录；本次没有强制重写 Git 历史。不要将练习密码用于其他账户。
+
 `EquationPractice/Resources/questions.json` 是应用需要的公开题库快照，包含题目和加密答案；它不是数据库配置。题目文字与配图会公开，提交者需有公开分发权。加密答案只是练习时的查看限制，不能视为对仓库访问者的严格保密措施。

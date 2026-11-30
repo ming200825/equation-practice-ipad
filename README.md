@@ -1,57 +1,45 @@
-# 方程练习室：iPad App
+# 方程练习室：iPad App + Go 题库
 
-本地项目统一位于 `E:\P\ios\ipad-native`，最新源码为 1.6（构建 11），源码压缩包位于 `E:\P\ios\ipad-native-source.zip`。本次云端编译因 GitHub 账户计费限制未启动，尚未生成 1.6 安装包；现有默认 `dist/EquationPractice-unsigned.ipa` 仍为 1.5，不包含本次改动。历史安装包及旧源码备份保留在 `dist/`、`backups/` 中。
+本地项目：`E:\P\ios\ipad-native`。公开仓库：https://github.com/ming200825/equation-practice-ipad 。当前源码为 1.7（构建 12），加入 Go 数据库题库接口和离线缓存；源码导出包为 `E:\P\ios\ipad-native-source.zip`。安装包、截图和验证报告保存在 Git 忽略的 `dist/` 下。新版本的实际构建结果以交付说明为准。
 
-这是独立的 iPadOS 17+ 工程，使用 SwiftUI 界面和 Apple PencilKit 原生手写组件。题目、表格、配图和解析使用内置 WebKit 排版；手写操作不经过网页 canvas。81 道题、16 类和加密答案都内置在应用中，安装后无需服务器或网络。
+## 做题与手写
 
-功能包括：默认全屏做题、直接在题目文字/表格/配图上批注、题目切换、原生画笔/橡皮擦/撤销重做、多页批注纸、本机笔迹保存和复制题目文字。工具统一直接显示在最左侧，包括细/中/粗画笔、清空、方格、触控/Pencil 模式、完成标记和批注纸翻页，不再藏在工具菜单中。画笔和橡皮擦保留图标，其余部分工具附简短标注；上一题、下一题和答案按钮悬浮在纸张底部，使用较大的按钮，题号仍可选择题目。取消独立底栏，纸张延伸至屏幕底边，按钮之间的空白可书写。“重置视图”可还原默认大小和左上角位置；横竖屏旋转也会自动复位，保留全部笔迹。
+iPadOS 17+，SwiftUI 界面与 Apple PencilKit 原生手写。WebKit 只排版题目、表格、配图及解析，手写不经过网页 canvas。单指、电容笔或 Apple Pencil 书写，双指移动和缩放。普通电容笔选择“触控”；它在系统中等同手指，防手掌误触能力与 Apple Pencil 有差别。
 
-题目和答案位于同一张原生批注纸上。纸张左右不再使用分隔线，答案仍在右侧固定位置，输入密码后显示；显示、隐藏不改变面板尺寸、纸张坐标、当前缩放和位置。右侧方格和笔迹始终显示、始终可写；密码只控制答案文字和图片的显示。答案文字位于笔迹上方，避免被涂写盖住；配图保持可直接批注，透明空白处仍然显示底稿。切换题目后重新隐藏答案。全纸共用一套画笔、橡皮擦、撤销重做和翻页工具；清空本页会清除这一页所有笔迹，包含右侧底稿，确认框会明确提示。
+默认全屏，同一张纸显示题目和右侧隐藏答案，可以在文字、表格和图片上直接批注。右侧方格和笔迹始终可写、可见，答案显隐不改变纸张大小或笔迹位置。答案文字位于笔迹上层，答案配图可以批注。左右不使用分隔线。
 
-题目、图片、方格和笔迹处于同一坐标系，双指移动/缩放以及旋转屏幕时保持对齐；单指、电容笔或 Apple Pencil 用于书写。缩放和移动结束后会同步原生可书写范围、重置已取消的书写手势，方便继续书写。普通电容笔使用“电容笔 / 手指”；Apple Pencil 可切到“仅 Pencil”。普通电容笔在系统中等同手指，无法提供 Apple Pencil 同等的防手掌误触。
+工具放在左侧：画笔、橡皮擦、颜色、粗细、撤销、重做、重置视图、清空、方格、输入模式、复制题目、更新题库、全屏、完成标记及批注纸翻页。上一题、题目选择、下一题和答案按钮悬浮在纸张底部，空隙可书写，没有单独底栏。清空和输入密码均使用锚定按钮的 Popover。切题重新隐藏答案；旋转屏幕后复位视图，保留笔迹。纸张与可写范围随缩放、拖动扩展。
+
+## 题库与服务器
+
+Go 后端位于 [server](server/README.md)，使用与 UPay 相同的线上 `upay` PostgreSQL 数据库，独立 `equation_practice` schema 和专用数据库账号。服务部署在 new-api 对应的 ARM64 服务器，独立进程、端口和 systemd 服务，开机自动启动。
+
+- 健康检查：https://www.vip-ai.cn/equation-practice/healthz
+- 完整题库：https://www.vip-ai.cn/equation-practice/api/v1/questions
+- 单题：`GET /equation-practice/api/v1/questions/{id}`
+
+App 启动时同步线上题库，也可以在左侧点击“更新题库”。成功后缓存到本机；离线优先读取缓存，首次离线使用随包快照。更新以稳定题号保留当前题目及已有笔迹。81 题、16 类，配图和加密答案保持原格式。原始 Word 文档不提交；数学字符审校见 [MATH_AUDIT.md](MATH_AUDIT.md)。
+
+题库接口公开返回题目及加密答案，密码在 App 内通过 PBKDF2-HMAC-SHA256 和 AES-256-GCM 解密。接口不接收答案密码。此设计用于练习时限制查看，不是严格的内容访问控制。
+
+真实数据库配置、密码、Apple 私钥与证书都不进入仓库或构建产物，详见 [SECURITY.md](SECURITY.md)。`.env.example` 只包含占位符。不要直接压缩或上传整个工作目录；源码导出只包含 Git 跟踪文件。
 
 ## 没有 Mac：GitHub Actions 编译
 
-本项目已上传到私有仓库：https://github.com/ming200825/equation-practice-ipad 。
+1. 打开公开仓库的 **Actions → Build iPad IPA → Run workflow**。
+2. 设备编译任务成功后，在 Artifacts 下载 `EquationPractice-unsigned-IPA`。
+3. 解压得到 `EquationPractice-unsigned.ipa`。
 
-1. 创建独立 GitHub 仓库，将本目录的**全部内容**上传到仓库根目录，包括隐藏的 `.github` 文件夹。根目录应直接看到 `EquationPractice.xcodeproj`、`EquationPractice` 和 `.github`。
-2. 打开仓库的 **Actions → Build iPad IPA → Run workflow**。首次使用时按 GitHub 提示启用 Actions。
-3. 编译成功后，打开该次运行，在 **Artifacts** 下载 `EquationPractice-unsigned-IPA`。
-4. 解压下载的 ZIP，得到 `EquationPractice-unsigned.ipa`。
+工作流使用 GitHub macOS 运行器和 Xcode，生成未签名 IPA，不需要 Apple ID 或签名证书。独立的 `worksheet-check` 检查模拟器书写、答案、Popover、缩放、旋转和保存；测试密码从仓库 Secret 传入。`Check Go question API` 工作流负责 Go 测试、静态检查和 Linux ARM64 编译，不使用线上数据库凭据。
 
-工作流使用 GitHub 的 `macos-latest` 运行器和 Xcode，生成供自用侧载的**未签名 IPA**。编译不需要上传 Apple ID、密码或签名证书。Actions 用量受账户配额和仓库设置约束。
+1.6 的设备编译和完整模拟器回归已经通过：[成功验证](https://github.com/ming200825/equation-practice-ipad/actions/runs/46401671325)。回归包含：底部浮动按钮及空隙书写、缩小后纸张扩展区域书写、切题和加纸后的右侧书写、密码和清空气泡、答案显隐、双指缩放后继续写、横竖屏复位和笔迹保存。此前一次模拟器运行在第一笔处失败，原代码重跑通过；真实电容笔手感仍以 iPad 上的体验为准。
 
-## Windows 安装到自己的 iPad
+Go 接口已通过本地测试、`go vet` 和 ARM64 交叉编译；线上 HTTPS 返回的题库与本地审校快照逐项一致。专用数据库账号不能读写支付订单表，也没有数据库级 CREATE 权限；重复导入已验证。
 
-1. 安装 [Sideloadly](https://sideloadly.io/)，并按其要求安装 Windows 上的 Apple 设备驱动。
-2. 用 USB 连接 iPad，在 iPad 上点“信任这台电脑”。
-3. 将 IPA 拖入 Sideloadly，在该软件中使用自己的 Apple ID 签名、安装。
-4. 按 iPad 提示信任开发者；如果系统要求，开启“设置 → 隐私与安全性 → 开发者模式”。
+## Windows 安装与数据保留
 
-免费 Apple ID 的侧载签名通常 7 天失效，需要刷新签名，重新签名时保持相同 Apple ID 和应用标识以保留数据。不要卸载应用再更新，否则本地笔迹可能丢失。付费开发者可另配 Ad Hoc 签名或 TestFlight；当前工作流只提供未签名产物，不提供 OTA、商店发布或直接安装链接。
+用 [Sideloadly](https://sideloadly.io/) 选中 IPA，连接并信任 iPad，在软件内使用自己的 Apple ID 签名、安装。按 iPad 提示信任开发者并开启开发者模式。免费 Apple ID 签名通常 7 天失效，需要重新签名；本工程不提供免签安装、OTA 或自动上架。
 
-## 有 Mac
+覆盖更新时保持同一个 Apple ID 和应用标识 `com.local.math.equationpractice`，不要先卸载应用。笔迹位于应用私有目录 `Application Support/EquationWorksheets/inline/q{id}-p{page}.drawing`，沿用原题号、页号和纸张坐标。1.1 的独立题目、答案纸会复制迁移到同一纸面，原文件保留；旧空白答题纸笔迹会放到题目下方。网页笔迹不会自动转成 PencilKit 笔迹。
 
-打开 `EquationPractice.xcodeproj`，在 Signing & Capabilities 中选择自己的 Team，连接 iPad 后运行。也可使用同一工作流在云端编译。
-
-## 数据与密码
-
-答案密码沿用用户设置。`Resources/questions.json` 中只包含加密解析，采用 PBKDF2-HMAC-SHA256 和 AES-256-GCM，密文不含明文密码。题目文字和配图可直接读取。笔迹保存为 PencilKit drawing 文件，位于应用私有目录；网页已有笔迹不会自动转成原生 PencilKit 笔迹。1.2 版将 1.1 的题目纸和答案纸笔迹按原排版等比例复制到同一张纸的左侧和右侧，原文件保留。新笔迹位于 `EquationWorksheets/inline`；旧原生版本的独立空白答题纸也会迁移到题目下方。1.3 至 1.6 沿用 1.2 的同纸笔迹文件和坐标，已有底稿原位保留。升级时继续使用相同 Apple ID、应用标识，不要先卸载。
-
-1.5 调整切换题目后的纸张输入：每题、每页重新创建原生书写视图，完整覆盖工具栏和底部导航以外的纸张，读取原有笔迹；旧视图的延迟回调不再影响新题。笔迹文件继续使用原坐标，已有笔迹原位保留。清空确认改为从左侧清空按钮弹出的 Popover，输入密码改为从底部查看答案按钮弹出的 Popover，均可取消，不改变纸张尺寸。
-
-## 验证范围
-
-1.6 将底部导航和答案按钮浮在纸上，并让底稿和原生输入范围随缩放、拖动同步扩展，保留原纸张坐标与重置视图的基准大小。方格使用分块绘制，避免扩展纸张时创建整张巨大位图。数学字符已完成本地检查，详见 [字符核对记录](MATH_AUDIT.md)。[本次构建记录](https://github.com/ming200825/equation-practice-ipad/actions/runs/46397955316) 的两个任务均被 GitHub 账户付款或 Actions 消费限额阻止启动，因此尚未进行 1.6 的 Xcode 编译和新增的底部空白书写、缩小后延伸区域书写检查。处理 Billing & plans 后，重新运行该记录即可继续构建与验证。
-
-1.5（构建 10）已成功完成 iOS 设备目标编译和 IPA 打包：[构建记录](https://github.com/ming200825/equation-practice-ipad/actions/runs/46138352877)。该安装包的 App 源码和工程配置与 1.5 版本一致，已核对 IPA 完整性、版本号和应用标识。
-
-同一份 App 源码的模拟器检查已验证密码气泡（取消、错误密码、正确密码）、清空气泡取消后保留 10 笔、答案显示/隐藏、缩放后书写、横竖屏自动复位：[交互检查记录](https://github.com/ming200825/equation-practice-ipad/actions/runs/46139343836)。切题后的测试曾从系统顶部边缘下划，呼出了控制中心并拦截后续笔画；测试已改为避开系统手势边缘、逐笔截图检查右侧区域。修正后的最终回归因 GitHub 账户付款或 Actions 消费限额被阻止启动：[待重跑记录](https://github.com/ming200825/equation-practice-ipad/actions/runs/46141678464)。因此尚不能宣称第 2、3 题和新增纸张的完整回归通过。处理 GitHub Billing & plans 后，重新运行该记录即可继续验证。
-
-以下是上一版完整验证的结果：
-
-1.4（构建 9）已通过 GitHub Actions 的 Xcode 真机构建、题库校验、IPA 打包和 iPad 模拟器 UI 检查：[成功构建与验证](https://github.com/ming200825/equation-practice-ipad/actions/runs/46135639689)。新增检查覆盖：侧栏的清空、粗细、方格、输入模式、完成标记和加纸可直接点击；上下题按钮尺寸增大；横屏转竖屏、竖屏放大后再转回横屏，均自动恢复 100% 默认缩放和纸张左上角；旋转后全部笔迹保留；清空使用自定义确认框，取消后笔迹保留。左右答题区域已去掉分隔线。
-
-原有答案密码、右侧底稿始终可写/可见、答案文字上层显示、答案配图批注、缩放后继续书写、切题及重启保存也通过检查。保存文件确认第 1 题共 10 笔（题目区域 6 笔、右侧 4 笔），第 81 题的配图批注也已保存。截图随模拟器验证产物提供。
-
-此前安装包继续保留在各自版本的 `dist/` 子目录。本机为 Windows，真实电容笔手感仍需覆盖更新到 iPad 后确认。产物为未签名 IPA，需要用原 Apple ID 和原应用标识签名后覆盖安装，避免卸载丢失本地笔迹。
+如有 Mac，可直接用 Xcode 打开 `EquationPractice.xcodeproj`，选择自己的 Team 后连接 iPad 运行。

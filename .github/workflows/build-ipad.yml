@@ -67,6 +67,8 @@ jobs:
           xcrun simctl boot "$DEVICE" || true
           xcrun simctl bootstatus "$DEVICE" -b
       - name: Exercise full-page question and answer ink
+        env:
+          TEST_RUNNER_EQUATION_TEST_ANSWER_PASSWORD: ${{ secrets.EQUATION_TEST_ANSWER_PASSWORD }}
         run: |
           xcodebuild test \
             -project EquationPractice.xcodeproj \

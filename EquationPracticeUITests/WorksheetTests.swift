@@ -263,7 +263,9 @@ final class WorksheetTests: XCTestCase {
         let password = app.secureTextFields["answerPassword"]
         XCTAssertTrue(password.waitForExistence(timeout: 5))
         password.tap()
-        password.typeText("777777")
+        let testPassword = ProcessInfo.processInfo.environment["EQUATION_TEST_ANSWER_PASSWORD"] ?? ""
+        XCTAssertFalse(testPassword.isEmpty, "Provide the answer password through the test environment")
+        password.typeText(testPassword)
         app.buttons["unlockAnswer"].tap()
     }
 

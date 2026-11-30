@@ -13,8 +13,10 @@ __pycache__/
 # Production configuration and local environment (examples contain placeholders only)
 .env
 .env.*
+*.env
 !.env.example
 !.env.*.example
+!*.env.example
 **/config-prod.*
 **/config-production.*
 **/config.local.*
@@ -37,6 +39,12 @@ id_rsa*
 id_ed25519*
 credentials.json
 service-account*.json
+.ssh/
+.aws/
+.netrc
+.npmrc
+.pypirc
+*.keystore
 
 # Generated builds, dependency caches, editor state
 DerivedData/
@@ -66,7 +74,10 @@ coverage.out
 *.sqlite
 *.sqlite3
 *.dump
+*.backup
 *.sql.gz
+dumps/
+**/decrypted*.json
 *.drawing
 *.bak
 *.tmp
