@@ -243,6 +243,32 @@ final class WorksheetTests: XCTestCase {
         expectValue(sheet, "笔迹 1 笔")
         capture("answer-diagram-hidden-ink-preserved")
         app.terminate()
+
+        // The downloaded PDF collection must render in the installed app's
+        // existing HTML renderer, including SVG solution glyphs above ink.
+        app.launchArguments = ["-questionIndex", "81"]
+        app.launch()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15))
+        app.buttons["resetView"].tap()
+        expectValue(sheet, "答案已隐藏")
+        let hiddenPixels = visibleInk(sheet, y: 0.04)
+        stroke(sheet, from: CGVector(dx: 0.15, dy: 0.08), to: CGVector(dx: 0.45, dy: 0.13))
+        expectValue(sheet, "笔迹 1 笔")
+        capture("pdf-question-annotation")
+        app.buttons["toggleAnswer"].tap()
+        unlock(app)
+        expectValue(sheet, "答案已显示")
+        let rendered = NSPredicate { _, _ in self.visibleInk(sheet, y: 0.04) > hiddenPixels + 100 }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: rendered, object: nil)], timeout: 15), .completed,
+                       "PDF solution must visibly render through the existing foreground CSS")
+        stroke(sheet, from: CGVector(dx: 0.72, dy: 0.08), to: CGVector(dx: 0.94, dy: 0.13))
+        expectValue(sheet, "笔迹 2 笔")
+        capture("pdf-answer-annotation")
+        app.buttons["toggleAnswer"].tap()
+        expectValue(sheet, "答案已隐藏")
+        expectValue(sheet, "笔迹 2 笔")
+        capture("pdf-answer-hidden-ink-preserved")
+        app.terminate()
     }
 
     @MainActor

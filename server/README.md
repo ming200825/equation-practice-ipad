@@ -36,6 +36,6 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o bin
 
 `deploy/equation-practice.service` 是独立 systemd 服务模板，使用专属系统用户、只读文件系统、自动重启及开机启动。`deploy/nginx-location.conf.example` 只示范新增 HTTPS 路径，需放在确认过的域名配置内，并在 `nginx -t` 成功后 reload。现有 new-api 服务不应停止或被覆盖。部署后应先确认本机健康检查、线上 HTTPS、题库 81 题及加密答案数据一致，再设置 iPad 使用的 API 地址。
 
-已部署到 new-api 对应的 ARM64 服务器，SSH 使用 55555 端口。服务名为 `equation-practice.service`，开机启动；API 使用现有 HTTPS 入口 `https://www.vip-ai.cn/equation-practice/`。线上题库已与审校快照逐项比对：81 题、16 类，题干、配图及加密答案全部一致。
+已部署到 new-api 对应的 ARM64 服务器，SSH 使用 55555 端口。服务名为 `equation-practice.service`，开机启动；API 使用现有 HTTPS 入口 `https://www.vip-ai.cn/equation-practice/`。线上题库为 181 题、17 类，原有 81 题与审校快照完全一致。新增 ID 82–181 为“分式方程应用题100题”，题干、配图及加密答案已逐项回读核对；题库 JSON 约 14.3 MiB，低于现有 App 的 16 MiB 上限。后续扩充前须重新检查大小限制。
 
 线上 PostgreSQL 使用 `upay` 数据库、独立 `equation_practice` schema 和专用 `equation_practice_api` 账号。密码为单独生成的随机值，仅存于服务器私有配置与本机仓库外的受限目录；没有复用或提交支付项目的密码。已有 schema 由管理员先建立，应用账号无需数据库级 CREATE 权限。导入可使用预建 schema；如果 schema 尚不存在，执行管理导入的账号才需要创建 schema 的权限。

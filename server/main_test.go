@@ -142,7 +142,19 @@ func TestDatabaseReadback(t *testing.T) {
 	if err != nil {
 		t.Fatal("database readback failed (credentials omitted)")
 	}
-	if !reflect.DeepEqual(got, fixture(t)) {
-		t.Fatal("online database differs from audited question snapshot")
+	baseline := fixture(t)
+	if len(got) < len(baseline) || !reflect.DeepEqual(got[:len(baseline)], baseline) {
+		t.Fatal("online database changed the original audited questions")
 	}
+	data, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseQuestions(strings.NewReader(string(data))); err != nil {
+		t.Fatal("online database contains invalid or duplicate questions")
+	}
+	if len(data) > 16<<20 {
+		t.Fatal("online question catalog exceeds the installed iPad cache limit")
+	}
+	t.Logf("Verified %d online questions; original %d unchanged", len(got), len(baseline))
 }

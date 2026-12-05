@@ -18,7 +18,7 @@ Go 后端位于 [server](server/README.md)，使用与 UPay 相同的线上 `upa
 - 完整题库：https://www.vip-ai.cn/equation-practice/api/v1/questions
 - 单题：`GET /equation-practice/api/v1/questions/{id}`
 
-App 启动时同步线上题库，也可以在左侧点击“更新题库”。成功后缓存到本机；离线优先读取缓存，首次离线使用随包快照。更新以稳定题号保留当前题目及已有笔迹。81 题、16 类，配图和加密答案保持原格式。原始 Word 文档不提交；数学字符审校见 [MATH_AUDIT.md](MATH_AUDIT.md)。
+App 启动时同步线上题库，也可以在左侧点击“更新题库”。成功后缓存到本机；离线优先读取缓存，首次离线使用随包的 81 题快照。线上现有 181 题、17 类，更新以稳定题号保留当前题目及已有笔迹。新增“分式方程应用题100题”，编号 82–181 对应原卷第 1–100 题，题面、表格、图片和完整解析按 PDF 排版保存。1.7 无需重新安装，联网更新题库后即可选择新分类；下载一次后可离线练习。导入记录见 [QUESTION_CATALOG.md](QUESTION_CATALOG.md)。原始 Word、PDF 文档不提交；原题库数学字符审校见 [MATH_AUDIT.md](MATH_AUDIT.md)。
 
 题库接口公开返回题目及加密答案，密码在 App 内通过 PBKDF2-HMAC-SHA256 和 AES-256-GCM 解密。接口不接收答案密码。此设计用于练习时限制查看，不是严格的内容访问控制。
 

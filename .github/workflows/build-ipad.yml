@@ -88,8 +88,12 @@ jobs:
           cached = Path(sys.argv[1]) / 'Library/Application Support/QuestionCache/questions.json'
           questions = json.loads(cached.read_text())
           snapshot = json.loads(Path('EquationPractice/Resources/questions.json').read_text())
-          assert questions == snapshot, 'Online cached question content differs from audited snapshot'
-          print('Online API cache verified: 81 questions, diagrams and encrypted answers preserved')
+          assert questions[:len(snapshot)] == snapshot, 'Online catalog changed original audited questions'
+          assert len({q['id'] for q in questions}) == len(questions)
+          assert all(q['html'] and q['plain'] and q['answer']['combined'] for q in questions)
+          assert cached.stat().st_size <= 16 * 1024 * 1024
+          assert [q['id'] for q in questions if q['category'] == '分式方程应用题100题'] == list(range(82,182))
+          print(f'Online API cache verified: {len(questions)} questions; original 81 unchanged')
           PY
           cat > /tmp/verify-ink.swift <<'SWIFT'
           import Foundation
@@ -106,7 +110,7 @@ jobs:
           let diagramInk = try PKDrawing(data: Data(contentsOf: diagramURL))
           print("Illustrated answer: \(diagramInk.strokes.count) saved annotation strokes")
           if diagramInk.strokes.isEmpty { exit(1) }
-          for (file, minimum, rightMinimum) in [("q2-p0.drawing", 7, 4), ("q2-p1.drawing", 1, 1), ("q3-p0.drawing", 4, 4)] {
+          for (file, minimum, rightMinimum) in [("q2-p0.drawing", 7, 4), ("q2-p1.drawing", 1, 1), ("q3-p0.drawing", 4, 4), ("q82-p0.drawing", 2, 1)] {
               let pageURL = url.deletingLastPathComponent().appendingPathComponent(file)
               let page = try PKDrawing(data: Data(contentsOf: pageURL))
               let right = page.strokes.filter { $0.renderBounds.midX >= 660 }.count

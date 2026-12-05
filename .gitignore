@@ -85,5 +85,6 @@ dumps/
 # Original teaching documents and local export bundles
 *.docx
 *.doc
+*.pdf
 *.ipa.zip
 ipad-native-source*.zip
