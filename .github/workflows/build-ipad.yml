@@ -2,6 +2,12 @@ name: Build iPad IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      test_scope:
+        description: Simulator checks
+        type: choice
+        options: [full, pdf]
+        default: full
   push:
     branches: [main, master]
 
@@ -69,7 +75,12 @@ jobs:
       - name: Exercise full-page question and answer ink
         env:
           TEST_RUNNER_EQUATION_TEST_ANSWER_PASSWORD: ${{ secrets.EQUATION_TEST_ANSWER_PASSWORD }}
+          TEST_SCOPE: ${{ inputs.test_scope }}
         run: |
+          TEST_FILTER=()
+          if [ "$TEST_SCOPE" = pdf ]; then
+            TEST_FILTER=(-only-testing:EquationPracticeUITests/WorksheetTests/testDownloadedPDFQuestionAndAnswer)
+          fi
           xcodebuild test \
             -project EquationPractice.xcodeproj \
             -scheme EquationPractice \
@@ -77,9 +88,10 @@ jobs:
             -parallel-testing-enabled NO \
             -derivedDataPath simulator-build \
             -resultBundlePath test-results/Worksheet.xcresult \
+            "${TEST_FILTER[@]}" \
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_ENABLE_EXPLICIT_MODULES=NO
-      - name: Verify shared-paper saved strokes
+      - name: Verify downloaded online catalog
         run: |
           APP_DATA=$(xcrun simctl get_app_container "$SIMULATOR_ID" com.local.math.equationpractice data)
           python3 - "$APP_DATA" <<'PY'
@@ -95,6 +107,10 @@ jobs:
           assert [q['id'] for q in questions if q['category'] == '分式方程应用题100题'] == list(range(82,182))
           print(f'Online API cache verified: {len(questions)} questions; original 81 unchanged')
           PY
+      - name: Verify shared-paper saved strokes
+        if: inputs.test_scope != 'pdf'
+        run: |
+          APP_DATA=$(xcrun simctl get_app_container "$SIMULATOR_ID" com.local.math.equationpractice data)
           cat > /tmp/verify-ink.swift <<'SWIFT'
           import Foundation
           import PencilKit

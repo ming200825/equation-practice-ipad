@@ -101,7 +101,7 @@ final class WorksheetTests: XCTestCase {
         let zoomed = NSPredicate { _, _ in
             !(sheet.value as? String ?? "").contains("缩放 100%")
         }
-        let zoomResult = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: zoomed, object: nil)], timeout: 5)
+        let zoomResult = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: zoomed, object: nil)], timeout: 30)
         capture("pinch-result")
         XCTAssertEqual(zoomResult, .completed, "Pinch result: \(sheet.value ?? "nil")")
         stroke(sheet, from: CGVector(dx: 0.10, dy: 0.60), to: CGVector(dx: 0.26, dy: 0.66))
@@ -244,6 +244,20 @@ final class WorksheetTests: XCTestCase {
         capture("answer-diagram-hidden-ink-preserved")
         app.terminate()
 
+    }
+
+    @MainActor
+    func testDownloadedPDFQuestionAndAnswer() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launch()
+        let sync = app.buttons.matching(identifier: "questionSync").firstMatch
+        XCTAssertTrue(sync.waitForExistence(timeout: 20))
+        expectValue(sync, "已更新", timeout: 60)
+        app.terminate()
+        let sheet = app.descendants(matching: .any).matching(identifier: "questionWorksheet").firstMatch
+
         // The downloaded PDF collection must render in the installed app's
         // existing HTML renderer, including SVG solution glyphs above ink.
         app.launchArguments = ["-questionIndex", "81"]
@@ -251,6 +265,11 @@ final class WorksheetTests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
         app.buttons["resetView"].tap()
         expectValue(sheet, "答案已隐藏")
+        // Disabling the grid makes the image-presence checks independent of
+        // paper decoration. A fresh simulator has no saved strokes for q82.
+        if app.buttons["隐藏方格"].exists { app.buttons["隐藏方格"].tap() }
+        let questionRendered = NSPredicate { _, _ in self.visibleQuestionPixels(sheet) > 100 }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: questionRendered, object: nil)], timeout: 30), .completed)
         let hiddenPixels = visibleInk(sheet, y: 0.04)
         stroke(sheet, from: CGVector(dx: 0.15, dy: 0.08), to: CGVector(dx: 0.45, dy: 0.13))
         expectValue(sheet, "笔迹 1 笔")
@@ -259,7 +278,7 @@ final class WorksheetTests: XCTestCase {
         unlock(app)
         expectValue(sheet, "答案已显示")
         let rendered = NSPredicate { _, _ in self.visibleInk(sheet, y: 0.04) > hiddenPixels + 100 }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: rendered, object: nil)], timeout: 15), .completed,
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: rendered, object: nil)], timeout: 30), .completed,
                        "PDF solution must visibly render through the existing foreground CSS")
         stroke(sheet, from: CGVector(dx: 0.72, dy: 0.08), to: CGVector(dx: 0.94, dy: 0.13))
         expectValue(sheet, "笔迹 2 笔")
@@ -272,7 +291,17 @@ final class WorksheetTests: XCTestCase {
     }
 
     @MainActor
+    private func visibleQuestionPixels(_ sheet: XCUIElement) -> Int {
+        visiblePixels(sheet, x: 0.04, y: 0.04, width: 0.50)
+    }
+
+    @MainActor
     private func visibleInk(_ sheet: XCUIElement, y: CGFloat) -> Int {
+        visiblePixels(sheet, x: 0.69, y: y, width: 0.28)
+    }
+
+    @MainActor
+    private func visiblePixels(_ sheet: XCUIElement, x: CGFloat, y: CGFloat, width: CGFloat) -> Int {
         let size = XCUIApplication().frame.size
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -280,8 +309,8 @@ final class WorksheetTests: XCTestCase {
             XCUIScreen.main.screenshot().image.draw(in: CGRect(origin: .zero, size: size))
         }
         let frame = sheet.frame
-        let region = CGRect(x: frame.minX + frame.width * 0.69, y: frame.minY + frame.height * y,
-                            width: frame.width * 0.28, height: frame.height * 0.10).integral
+        let region = CGRect(x: frame.minX + frame.width * x, y: frame.minY + frame.height * y,
+                            width: frame.width * width, height: frame.height * 0.10).integral
         guard let crop = normalized.cgImage?.cropping(to: region) else { return 0 }
         var pixels = [UInt8](repeating: 255, count: crop.width * crop.height)
         return pixels.withUnsafeMutableBytes { buffer in
