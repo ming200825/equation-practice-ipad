@@ -59,7 +59,7 @@ def main():
     parser.add_argument('--count',type=int,default=100)
     args=parser.parse_args()
     doc=pymupdf.open(args.pdf)
-    sections,boundary,_=index_document(doc,args.count)
+    sections,boundary,_=index_document(doc,args.count,math_layout=True)
     report=[]
     for i in range(args.count):
         question='\n'.join(plain_arithmetic_page(doc[pi],r)[0] for pi,r in region_list(sections[0][i],sections[0][i+1] if i+1<args.count else boundary,doc,wide=True))

@@ -14,6 +14,9 @@ def main():
     parser.add_argument('--existing-manifest',type=Path,action='append',default=[])
     args=parser.parse_args()
     cards,manifest,profile,seed=map(read,[args.cards,args.manifest,args.profile,args.seed])
+    if profile.get('duplicates'):
+        raise ValueError('This source requires reviewed deduplication and source-number mapping; '
+                         'do not allocate a new card for every source number')
     first,count=profile['first_id'],profile['count']
     assert manifest['source_sha256']==profile['source_sha256']
     assert manifest['first_id']==first and manifest['count']==count

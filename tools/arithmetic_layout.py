@@ -8,7 +8,10 @@ import pymupdf as fitz
 from import_pdf_questions import SYMBOLS
 
 PIECES = {0xf0e6: '(', 0xf0e7: '(', 0xf0e8: '(', 0xf0f6: ')', 0xf0f7: ')', 0xf0f8: ')',
-          0xf0e9: '[', 0xf0ea: '[', 0xf0eb: '[', 0xf0f9: ']', 0xf0fa: ']', 0xf0fb: ']'}
+          0xf0e9: '[', 0xf0ea: '[', 0xf0eb: '[', 0xf0f9: ']', 0xf0fa: ']', 0xf0fb: ']',
+          0xf0ec: '{', 0xf0ed: '{', 0xf0ee: '{', 0xf0fc: '}', 0xf0fd: '}', 0xf0fe: '}'}
+ARITHMETIC_SYMBOLS = {**SYMBOLS, 0xf0d7: '·', 0xf05b: '[', 0xf05d: ']', 0xf07b: '{', 0xf07d: '}',
+                      **{0xf030 + i: str(i) for i in range(10)}}
 
 
 def plain_arithmetic_page(page, region):
@@ -20,7 +23,7 @@ def plain_arithmetic_page(page, region):
                     box = fitz.Rect(c['bbox'])
                     x, y = (box.x0+box.x1)/2, (box.y0+box.y1)/2
                     if not region.contains((x, y)): continue
-                    item = dict(text=c['c'].translate(SYMBOLS), x=x, y=y, left=box.x0, right=box.x1)
+                    item = dict(text=c['c'].translate(ARITHMETIC_SYMBOLS), x=x, y=y, left=box.x0, right=box.x1)
                     if ord(c['c']) in PIECES:
                         item['text'] = PIECES[ord(c['c'])]; pieces.append(item)
                     else: chars.append(item)

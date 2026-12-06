@@ -26,7 +26,7 @@ SYMBOLS = str.maketrans({"\uf028": "(", "\uf029": ")", "\uf02d": "−", "\uf03c"
                           "\uf0a3": "≤", "\uf0b3": "≥"})
 
 
-def index_document(doc, count):
+def index_document(doc, count, math_layout=False):
     lines = []
     boundary = None
     for pi, page in enumerate(doc):
@@ -54,17 +54,30 @@ def index_document(doc, count):
             sections[section].append({**line, "number": number})
     if any([entry["number"] for entry in section] != list(range(1, count + 1)) for section in sections):
         raise ValueError(f"Incomplete number sequences: {[len(section) for section in sections]}")
+    if math_layout:
+        # Fraction numerators and tall delimiters can start above the numbered
+        # heading. Include that row in this card, rather than the previous one.
+        by_page = {}
+        for line in lines:
+            by_page.setdefault(line["page"], []).append(line)
+        for section in sections:
+            for entry in section:
+                top, bottom = entry["bbox"][1], entry["bbox"][3]
+                row = [line["bbox"][1] for line in by_page[entry["page"]]
+                       if top - 18 <= line["bbox"][1] < bottom and line["bbox"][3] > top]
+                entry["bbox"] = [entry["bbox"][0], min(row), *entry["bbox"][2:]]
     return sections, boundary, lines
 
 
 def region_list(start, end, doc, wide=False):
     regions = []
     for pi in range(start["page"], end["page"] + 1):
-        top = start["bbox"][1] - 2 if pi == start["page"] else (48 if wide else 60)
-        bottom = end["bbox"][1] - 2 if pi == end["page"] else min(780, doc[pi].rect.height)
+        padding = 4 if wide else 2
+        top = start["bbox"][1] - padding if pi == start["page"] else (48 if wide else 60)
+        bottom = end["bbox"][1] - padding if pi == end["page"] else min(780, doc[pi].rect.height)
         if bottom > top:
             # Tables can extend left of the text margin (notably source #72).
-            regions.append((pi, fitz.Rect(48 if wide else 80, top, 548 if wide else 514, bottom)))
+            regions.append((pi, fitz.Rect(48 if wide else 80, top, 560 if wide else 514, bottom)))
     return regions
 
 
@@ -163,12 +176,17 @@ def main():
     parser.add_argument("--scale", type=float, default=3)
     parser.add_argument("--notes", type=Path, help="Optional JSON mapping source numbers to editorial errata")
     parser.add_argument("--copy-supplements", type=Path, help="Verified text from figures or complex tables, keyed by source number")
+    parser.add_argument("--copy-overrides", type=Path, help="Reviewed complete copy text for complex layouts, keyed by source number")
     parser.add_argument("--categories", type=Path, help="Reviewed per-question category mapping")
     parser.add_argument("--layout-profile", choices=["original", "arithmetic"], default="original")
     parser.add_argument("--per-card-cache", action="store_true", help="Allow a larger combined audit snapshot; requires the v2 catalog client")
     args = parser.parse_args()
     notes = json.loads(args.notes.read_text(encoding="utf-8")) if args.notes else {}
     supplements = json.loads(args.copy_supplements.read_text(encoding="utf-8")) if args.copy_supplements else {}
+    overrides = json.loads(args.copy_overrides.read_text(encoding="utf-8")) if args.copy_overrides else {}
+    if any(key not in {str(n) for n in range(1, args.count + 1)} or not isinstance(value, str)
+           for key, value in overrides.items()):
+        raise ValueError("Invalid copy-text override")
     password = os.environ.get("EQUATION_ANSWER_PASSWORD")
     if not password:
         raise SystemExit("EQUATION_ANSWER_PASSWORD is required; do not commit it")
@@ -185,7 +203,7 @@ def main():
                 plan["source_sha256"] != hashlib.sha256(args.pdf.read_bytes()).hexdigest()):
             raise ValueError("Category plan does not match PDF, count or allocated IDs")
     doc = fitz.open(args.pdf)
-    sections, boundary, lines = index_document(doc, args.count)
+    sections, boundary, lines = index_document(doc, args.count, math_layout=args.layout_profile == "arithmetic")
     args.output.mkdir(parents=True, exist_ok=True)
     crops = args.output / "crops"
     crops.mkdir(exist_ok=True)
@@ -219,7 +237,9 @@ def main():
         if note:
             markup["answer"] = ('<p style="font-size:15px;color:#8a381d">'
                                 '<strong>原卷勘误：</strong>' + html.escape(note) + '</p>') + markup["answer"]
-        body = "\n".join(plain).strip()
+        body = overrides.get(str(n + 1), "\n".join(plain).strip())
+        if re.search(r"[\ue000-\uf8ff\ufffd]", body):
+            raise ValueError("Unmapped glyph in copy-text override")
         if not re.match(rf"^{n+1}．", body):
             raise ValueError(f"Unexpected copied question header {n+1}: {body[:30]}")
         if str(n + 1) in supplements:
@@ -231,7 +251,7 @@ def main():
         manifest.append({"id": record["id"], "source_number": n + 1, "regions": records, "copy_fractions": fractions,
                          "question_sha256": hashlib.sha256(markup["question"].encode()).hexdigest(),
                          "answer_sha256": hashlib.sha256(markup["answer"].encode()).hexdigest(),
-                         "editorial_note": note})
+                         "editorial_note": note, "copy_override": str(n + 1) in overrides})
         print(f"Prepared {n+1}/{args.count}", flush=True) if (n + 1) % 20 == 0 else None
     data = json.dumps(questions, ensure_ascii=False, separators=(",", ":")).encode()
     combined = json.dumps(original + questions, ensure_ascii=False, separators=(",", ":")).encode()
