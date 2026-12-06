@@ -40,6 +40,8 @@ App 启动时同步线上题库，也可以在左侧点击“更新题库”。�
 
 工作流使用 GitHub macOS 运行器和 Xcode，生成未签名 IPA，不需要 Apple ID 或签名证书。独立的 `worksheet-check` 检查模拟器书写、答案、Popover、缩放、旋转和保存；测试密码从仓库 Secret 传入。`Check Go question API` 工作流负责 Go 测试、静态检查和 Linux ARM64 编译，不使用线上数据库凭据。
 
+1.8 分类版已通过[完整模拟器回归](https://github.com/ming200825/equation-practice-ipad/actions/runs/47632097876)：原有纸面书写与答案功能、在线 181 题缓存、分类选题、工程模型与分式方程组合筛选、组内前后切题、切题及重启后保留原题笔迹、原卷入口、无搜索结果和横竖屏布局。构建还会重新生成分类标签并检查资源一致。
+
 1.7 的设备编译和完整模拟器回归已经通过：[成功验证](https://github.com/ming200825/equation-practice-ipad/actions/runs/46408384681)。验证包括：在线同步前后保留 4 笔笔迹及隐藏答案状态；线上题库缓存与审校快照完全一致；底部浮动按钮空隙书写；缩小后扩展区域书写；切题和加纸后的右侧书写；密码和清空气泡；答案显隐及配图批注；双指缩放后继续写；横竖屏复位和重启后保存笔迹。1.6 的完整验证记录也保留：[1.6 验证](https://github.com/ming200825/equation-practice-ipad/actions/runs/46401671325)。真实电容笔手感仍以 iPad 上的体验为准。
 
 Go 接口已通过本地测试、`go vet` 和 ARM64 交叉编译；线上 HTTPS 返回的题库与本地审校快照逐项一致。专用数据库账号不能读写支付订单表，也没有数据库级 CREATE 权限；重复导入已验证。
