@@ -3,6 +3,63 @@ import UIKit
 
 final class WorksheetTests: XCTestCase {
     @MainActor
+    func testLibraryFilteredPracticeAndRestore() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchArguments = ["-questionIndex", "0"]
+        app.launch()
+        let sync = app.buttons.matching(identifier: "questionSync").firstMatch
+        XCTAssertTrue(sync.waitForExistence(timeout: 20))
+        expectValue(sync, "已更新", timeout: 90)
+        app.buttons["openLibrary"].tap()
+        XCTAssertTrue(app.buttons["startLibraryPractice"].waitForExistence(timeout: 10))
+        capture("library-knowledge-landscape")
+        app.segmentedControls["libraryAxis"].buttons["按类型"].tap()
+        let search = app.textFields["librarySearch"]
+        search.tap(); search.typeText("工程问题")
+        app.buttons["libraryGroup-工程问题"].tap()
+        capture("library-engineering-results")
+        app.buttons["startLibraryPractice"].tap()
+        let sheet = app.descendants(matching: .any).matching(identifier: "questionWorksheet").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10))
+        expectValue(app.buttons["questionPicker"], "第 24 题")
+        XCTAssertFalse(app.buttons["上一题"].isEnabled)
+        app.buttons["下一题"].tap()
+        expectValue(app.buttons["questionPicker"], "第 25 题")
+        app.buttons["上一题"].tap()
+        expectValue(app.buttons["questionPicker"], "第 24 题")
+        capture("library-engineering-practice")
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15))
+        expectValue(app.buttons["questionPicker"], "第 24 题")
+        app.buttons["下一题"].tap()
+        expectValue(app.buttons["questionPicker"], "第 25 题")
+
+        app.buttons["questionPicker"].tap()
+        app.segmentedControls["libraryAxis"].buttons["按原卷"].tap()
+        app.buttons["libraryGroup-分式方程应用题100题"].tap()
+        app.buttons["startLibraryPractice"].tap()
+        expectValue(app.buttons["questionPicker"], "第 82 题")
+        app.buttons["下一题"].tap()
+        expectValue(app.buttons["questionPicker"], "第 83 题")
+        app.buttons["openLibrary"].tap()
+        app.segmentedControls["libraryAxis"].buttons["按知识点"].tap()
+        app.buttons["libraryGroup-不等式与方案约束"].tap()
+        XCUIDevice.shared.orientation = .portrait
+        capture("library-knowledge-portrait")
+        app.buttons["resetLibraryFilters"].tap()
+        search.tap(); search.typeText("不存在的题目内容XYZ")
+        XCTAssertFalse(app.buttons["startLibraryPractice"].isEnabled)
+        app.buttons["resetLibraryFilters"].tap()
+        app.buttons["startLibraryPractice"].tap()
+        expectValue(app.buttons["questionPicker"], "第 1 题")
+        app.terminate()
+    }
+
+    @MainActor
     func testAnnotatingQuestionAndAnswer() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft

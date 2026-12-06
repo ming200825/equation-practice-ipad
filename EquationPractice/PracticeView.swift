@@ -27,6 +27,7 @@ struct PracticeView: View {
     @State private var unlockAttempt = UUID()
     @State private var showClearConfirmation = false
     @State private var copied = false
+    @State private var showLibrary = false
 
     private let green = Color(red: 0.09, green: 0.42, blue: 0.36)
     private let background = Color(red: 0.96, green: 0.96, blue: 0.94)
@@ -68,6 +69,7 @@ struct PracticeView: View {
         .ignoresSafeArea(.container, edges: fullscreen ? .bottom : [])
         .ignoresSafeArea(.keyboard)
         .tint(green)
+        .fullScreenCover(isPresented: $showLibrary) { QuestionLibrary(store: store) }
         .statusBarHidden(fullscreen)
         .persistentSystemOverlays(fullscreen ? .hidden : .automatic)
         .onAppear {
@@ -99,6 +101,9 @@ struct PracticeView: View {
     private func drawingToolbar(_ controller: DrawingController) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 3) {
+                Button { drawing.flush(); showLibrary = true } label: {
+                    toolIcon("books.vertical", caption: "题库")
+                }.accessibilityLabel("分类题库").accessibilityIdentifier("openLibrary")
                 Button { controller.erasing = false } label: {
                     Image(systemName: "pencil.tip").foregroundStyle(controller.erasing ? .secondary : green)
                 }.accessibilityLabel("画笔")
@@ -206,29 +211,28 @@ struct PracticeView: View {
         // Only the individual controls have backgrounds. The gaps in this
         // overlay pass touches through to the full-height paper underneath.
         HStack(spacing: 10) {
-            Button { store.go(to: store.index - 1) } label: {
+            Button { store.moveInPractice(by: -1) } label: {
                 Label("上一题", systemImage: "chevron.left").font(.system(size: 16, weight: .semibold))
                     .frame(minWidth: 86, minHeight: 30)
             }.buttonStyle(.bordered).controlSize(.large)
-                .disabled(store.index == 0).accessibilityLabel("上一题")
-            Menu {
-                ForEach(store.categories, id: \.self) { category in
-                    Menu(category) {
-                        ForEach(store.questions.filter { $0.category == category }) { q in
-                            Button("第 \(q.id) 题") { store.go(toQuestionID: q.id) }
-                        }
+                .disabled(!store.canGoPrevious).accessibilityLabel("上一题")
+            Button { drawing.flush(); showLibrary = true } label: {
+                VStack(spacing: 2) {
+                    if store.practiceIDs != nil {
+                        Text("本组 \(store.practicePosition + 1) / \(store.practiceQuestions.count)").monospacedDigit()
+                        Text("第 \(question.id) 题 · \(store.practiceTitle)").font(.system(size: 9)).lineLimit(1).frame(maxWidth: 180)
+                    } else {
+                        Text("第 \(question.id) 题 / \(store.questions.count)").monospacedDigit()
                     }
-                }
-            } label: {
-                Text("第 \(question.id) 题 / \(store.questions.count)").monospacedDigit()
-                    .padding(.horizontal, 10).padding(.vertical, 9)
+                }.padding(.horizontal, 10).padding(.vertical, 9)
                     .background(.regularMaterial, in: Capsule())
             }.accessibilityIdentifier("questionPicker")
-            Button { store.go(to: store.index + 1) } label: {
+                .accessibilityValue("第 \(question.id) 题，本组 \(store.practicePosition + 1) / \(store.practiceQuestions.count)")
+            Button { store.moveInPractice(by: 1) } label: {
                 HStack { Text("下一题"); Image(systemName: "chevron.right") }
                     .font(.system(size: 16, weight: .semibold)).frame(minWidth: 86, minHeight: 30)
             }.buttonStyle(.bordered).controlSize(.large)
-                .disabled(store.index + 1 == store.questions.count).accessibilityLabel("下一题")
+                .disabled(!store.canGoNext).accessibilityLabel("下一题")
             Spacer(minLength: 0)
             Text("双指移动 / 缩放").font(.system(size: 10)).foregroundStyle(.secondary)
                 .allowsHitTesting(false)
