@@ -178,7 +178,7 @@ def main():
     parser.add_argument("--copy-supplements", type=Path, help="Verified text from figures or complex tables, keyed by source number")
     parser.add_argument("--copy-overrides", type=Path, help="Reviewed complete copy text for complex layouts, keyed by source number")
     parser.add_argument("--categories", type=Path, help="Reviewed per-question category mapping")
-    parser.add_argument("--layout-profile", choices=["original", "arithmetic"], default="original")
+    parser.add_argument("--layout-profile", choices=["original", "arithmetic", "mixed"], default="original")
     parser.add_argument("--per-card-cache", action="store_true", help="Allow a larger combined audit snapshot; requires the v2 catalog client")
     args = parser.parse_args()
     notes = json.loads(args.notes.read_text(encoding="utf-8")) if args.notes else {}
@@ -203,7 +203,7 @@ def main():
                 plan["source_sha256"] != hashlib.sha256(args.pdf.read_bytes()).hexdigest()):
             raise ValueError("Category plan does not match PDF, count or allocated IDs")
     doc = fitz.open(args.pdf)
-    sections, boundary, lines = index_document(doc, args.count, math_layout=args.layout_profile == "arithmetic")
+    sections, boundary, lines = index_document(doc, args.count, math_layout=args.layout_profile != "original")
     args.output.mkdir(parents=True, exist_ok=True)
     crops = args.output / "crops"
     crops.mkdir(exist_ok=True)
@@ -214,7 +214,7 @@ def main():
         for section_index, name in enumerate(["question", "answer"]):
             starts = sections[section_index]
             end = starts[n + 1] if n + 1 < args.count else (boundary if section_index == 0 else {"page": len(doc) - 1, "bbox": [0, 780, 0, 780]})
-            regions = region_list(starts[n], end, doc, wide=args.layout_profile == "arithmetic")
+            regions = region_list(starts[n], end, doc, wide=args.layout_profile != "original")
             parts, source_regions = [], []
             for part_index, (pi, rect) in enumerate(regions):
                 part = render_region(doc[pi], rect, args.scale, crops / f'{name}-{n+1:03d}-{part_index+1}.png')
@@ -222,9 +222,9 @@ def main():
                     parts.append(part)
                     source_regions.append({k: v for k, v in part.items() if k != "png"})
                 if section_index == 0:
-                    if args.layout_profile == "arithmetic":
+                    if args.layout_profile != "original":
                         from arithmetic_layout import plain_arithmetic_page
-                        text, found = plain_arithmetic_page(doc[pi], rect)
+                        text, found = plain_arithmetic_page(doc[pi], rect, mixed=args.layout_profile == "mixed")
                     else:
                         text, found = plain_page(doc[pi], rect)
                     plain.append(text)

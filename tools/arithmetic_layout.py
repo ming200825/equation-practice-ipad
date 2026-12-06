@@ -1,4 +1,4 @@
-"""Copy-text reconstruction for the reviewed rational addition/subtraction PDF layout.
+"""Copy-text reconstruction for reviewed rational arithmetic PDF layouts.
 
 Printed math remains a rendered PDF image. This reads fraction bars, absolute-value
 bars and the Symbol font's multipart delimiters for the separate copyable text.
@@ -14,11 +14,24 @@ ARITHMETIC_SYMBOLS = {**SYMBOLS, 0xf0d7: '·', 0xf05b: '[', 0xf05d: ']', 0xf07b:
                       **{0xf030 + i: str(i) for i in range(10)}}
 
 
-def plain_arithmetic_page(page, region):
+def plain_arithmetic_page(page, region, mixed=False):
     chars, pieces = [], []
     for block in page.get_text('rawdict')['blocks']:
         for line in block.get('lines', []):
             for span in line['spans']:
+                # This mixed-operation source uses a smaller type size for
+                # exponents. Keep the whole exponent as one explicit token.
+                if mixed and span['size'] < 8.5:
+                    selected = [c for c in span['chars'] if region.contains(
+                        ((c['bbox'][0]+c['bbox'][2])/2, (c['bbox'][1]+c['bbox'][3])/2))]
+                    exponent = ''.join(c['c'].translate(ARITHMETIC_SYMBOLS) for c in selected)
+                    if exponent and re.fullmatch(r'[+−-]?\d+', exponent):
+                        boxes = [fitz.Rect(c['bbox']) for c in selected]
+                        left, right = min(b.x0 for b in boxes), max(b.x1 for b in boxes)
+                        y = (min(b.y0 for b in boxes)+max(b.y1 for b in boxes))/2 + 5
+                        chars.append(dict(text='^('+exponent+')', x=(left+right)/2,
+                                          y=y, left=left, right=right))
+                        continue
                 for c in span['chars']:
                     box = fitz.Rect(c['bbox'])
                     x, y = (box.x0+box.x1)/2, (box.y0+box.y1)/2
@@ -60,7 +73,7 @@ def plain_arithmetic_page(page, region):
             fractions.append(dict(numerator=n,denominator=d,mixed_number=bool(whole)))
     rows=[]
     for c in sorted(chars,key=lambda c:(c['y'],c['x'])):
-        row=next((r for r in rows if abs(r['y']-c['y'])<5),None)
+        row=next((r for r in rows if abs(r['y']-c['y'])<(12 if mixed else 5)),None)
         if row is None: row=dict(y=c['y'],chars=[]);rows.append(row)
         row['chars'].append(c)
     lines=[]
