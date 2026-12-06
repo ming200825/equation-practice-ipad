@@ -41,7 +41,7 @@ struct PracticeView: View {
                     HStack(spacing: 0) {
                         drawingToolbar(drawing)
                         VStack(spacing: 0) {
-                            NativeWorksheet(controller: drawing, html: question.html, answerHTML: answerHTML)
+                            NativeWorksheet(controller: drawing, html: store.currentContent?.html ?? "<p>正在载入题目…</p>", answerHTML: answerHTML)
                                 .id(drawing.revision)
                                 .clipped()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -54,6 +54,16 @@ struct PracticeView: View {
                                 if let error = drawing.saveError {
                                     Text(error).font(.caption).foregroundStyle(.red)
                                         .padding(8).background(.white)
+                                }
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if let error = store.contentError {
+                                    Button { Task { await store.loadCurrent() } } label: {
+                                        Label(error + " 点击重试", systemImage: "arrow.clockwise")
+                                    }.font(.caption).padding(10).background(.regularMaterial, in: Capsule())
+                                        .accessibilityIdentifier("retryQuestion")
+                                } else if store.loadingCurrent {
+                                    ProgressView("载入题目").padding(10).background(.regularMaterial, in: Capsule())
                                 }
                             }
                         }
@@ -87,12 +97,13 @@ struct PracticeView: View {
         }
         .onDisappear { drawing.flush() }
         .task { await store.refresh() }
-        .onChange(of: store.current?.html) { _, _ in
+        .task(id: store.current?.id) { await store.loadCurrent() }
+        .onChange(of: store.currentContent?.html) { _, _ in
             resetAnswer(); showAnswer = false; showPassword = false
         }
     }
 
-    private func navigation(_ question: Question) -> some View {
+    private func navigation(_ question: CatalogEntry) -> some View {
         HStack {
             Label("方程练习室", systemImage: "function").font(.headline)
             Text(question.category).font(.subheadline).foregroundStyle(.secondary)
@@ -210,7 +221,7 @@ struct PracticeView: View {
         .buttonStyle(.plain)
     }
 
-    private func paperControls(_ question: Question) -> some View {
+    private func paperControls(_ question: CatalogEntry) -> some View {
         // Only the individual controls have backgrounds. The gaps in this
         // overlay pass touches through to the full-height paper underneath.
         HStack(spacing: 10) {
@@ -244,6 +255,7 @@ struct PracticeView: View {
                 if showAnswer { showAnswer = false } else { showPassword = true }
             }
             .accessibilityIdentifier("toggleAnswer")
+            .disabled(store.currentContent == nil)
             .buttonStyle(.borderedProminent)
             .popover(isPresented: $showPassword, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
                 answerPasswordPrompt
@@ -302,7 +314,7 @@ struct PracticeView: View {
     }
 
     private func unlock() {
-        guard let question = store.current, !unlocking else { return }
+        guard let question = store.currentContent, !unlocking else { return }
         let attempt = UUID(), entered = password, locked = question.answer
         unlockAttempt = attempt; unlocking = true; passwordError = ""
         Task {

@@ -57,14 +57,14 @@ def index_document(doc, count):
     return sections, boundary, lines
 
 
-def region_list(start, end, doc):
+def region_list(start, end, doc, wide=False):
     regions = []
     for pi in range(start["page"], end["page"] + 1):
-        top = start["bbox"][1] - 2 if pi == start["page"] else 60
+        top = start["bbox"][1] - 2 if pi == start["page"] else (48 if wide else 60)
         bottom = end["bbox"][1] - 2 if pi == end["page"] else min(780, doc[pi].rect.height)
         if bottom > top:
             # Tables can extend left of the text margin (notably source #72).
-            regions.append((pi, fitz.Rect(80, top, 514, bottom)))
+            regions.append((pi, fitz.Rect(48 if wide else 80, top, 548 if wide else 514, bottom)))
     return regions
 
 
@@ -164,6 +164,8 @@ def main():
     parser.add_argument("--notes", type=Path, help="Optional JSON mapping source numbers to editorial errata")
     parser.add_argument("--copy-supplements", type=Path, help="Verified text from figures or complex tables, keyed by source number")
     parser.add_argument("--categories", type=Path, help="Reviewed per-question category mapping")
+    parser.add_argument("--layout-profile", choices=["original", "arithmetic"], default="original")
+    parser.add_argument("--per-card-cache", action="store_true", help="Allow a larger combined audit snapshot; requires the v2 catalog client")
     args = parser.parse_args()
     notes = json.loads(args.notes.read_text(encoding="utf-8")) if args.notes else {}
     supplements = json.loads(args.copy_supplements.read_text(encoding="utf-8")) if args.copy_supplements else {}
@@ -194,7 +196,7 @@ def main():
         for section_index, name in enumerate(["question", "answer"]):
             starts = sections[section_index]
             end = starts[n + 1] if n + 1 < args.count else (boundary if section_index == 0 else {"page": len(doc) - 1, "bbox": [0, 780, 0, 780]})
-            regions = region_list(starts[n], end, doc)
+            regions = region_list(starts[n], end, doc, wide=args.layout_profile == "arithmetic")
             parts, source_regions = [], []
             for part_index, (pi, rect) in enumerate(regions):
                 part = render_region(doc[pi], rect, args.scale, crops / f'{name}-{n+1:03d}-{part_index+1}.png')
@@ -202,7 +204,11 @@ def main():
                     parts.append(part)
                     source_regions.append({k: v for k, v in part.items() if k != "png"})
                 if section_index == 0:
-                    text, found = plain_page(doc[pi], rect)
+                    if args.layout_profile == "arithmetic":
+                        from arithmetic_layout import plain_arithmetic_page
+                        text, found = plain_arithmetic_page(doc[pi], rect)
+                    else:
+                        text, found = plain_page(doc[pi], rect)
                     plain.append(text)
                     fractions.extend(found)
             if not parts:
@@ -229,7 +235,7 @@ def main():
         print(f"Prepared {n+1}/{args.count}", flush=True) if (n + 1) % 20 == 0 else None
     data = json.dumps(questions, ensure_ascii=False, separators=(",", ":")).encode()
     combined = json.dumps(original + questions, ensure_ascii=False, separators=(",", ":")).encode()
-    if len(combined) > 15 * 1024 * 1024:
+    if len(combined) > 15 * 1024 * 1024 and not args.per_card_cache:
         raise ValueError(f"Result exceeds the existing iPad cache limit: {len(combined)} bytes")
     (args.output / "new-questions.json").write_bytes(data)
     (args.output / "combined-questions.json").write_bytes(combined)

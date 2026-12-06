@@ -73,7 +73,8 @@ func readQuestion(row pgx.Row) (Question, error) {
 }
 
 func (p Postgres) List(ctx context.Context) ([]Question, error) {
-	rows, err := p.pool.Query(ctx, "SELECT "+columns+" FROM equation_practice.questions ORDER BY id")
+	// Freeze the legacy image bundle below the installed 1.7/1.8 client's 16 MiB cap.
+	rows, err := p.pool.Query(ctx, "SELECT "+columns+" FROM equation_practice.questions WHERE id<=181 ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -165,6 +166,7 @@ func (p Postgres) Import(ctx context.Context, questions []Question) error {
 
 func handler(repo Repository) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v2/catalog", catalogHandler(repo))
 	writeJSON := func(w http.ResponseWriter, status int, value any) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -216,6 +218,7 @@ func handler(repo Repository) http.Handler {
 
 func run() error {
 	importPath := flag.String("import", "", "Upsert an audited question JSON file into the isolated schema and exit")
+	libraryPath := flag.String("import-library", "", "Append reviewed cards and navigation metadata without replacing existing cards")
 	flag.Parse()
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -237,6 +240,27 @@ func run() error {
 	}
 	defer pool.Close()
 	repo := Postgres{pool}
+	if *libraryPath != "" {
+		if *importPath != "" {
+			return errors.New("choose one import mode")
+		}
+		file, err := os.Open(*libraryPath)
+		if err != nil {
+			return errors.New("cannot open library import")
+		}
+		defer file.Close()
+		data, err := parseLibrary(file)
+		if err != nil {
+			return err
+		}
+		importCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
+		defer cancel()
+		if err = repo.ImportLibrary(importCtx, data); err != nil {
+			return safeDatabaseError(err)
+		}
+		log.Printf("Imported %d new/replayed cards and %d navigation records", len(data.Questions), len(data.Metadata))
+		return nil
+	}
 	if *importPath != "" {
 		file, err := os.Open(*importPath)
 		if err != nil {

@@ -101,19 +101,29 @@ jobs:
           python3 - "$APP_DATA" <<'PY'
           import json,sys
           from pathlib import Path
-          cached = Path(sys.argv[1]) / 'Library/Application Support/QuestionCache/questions.json'
+          cache = Path(sys.argv[1]) / 'Library/Application Support/QuestionCache'
+          cached = cache / 'catalog-v2.json'
           questions = json.loads(cached.read_text())
           snapshot = json.loads(Path('EquationPractice/Resources/questions.json').read_text())
-          assert questions[:len(snapshot)] == snapshot, 'Online catalog changed original audited questions'
+          for old, entry in zip(snapshot,questions):
+              assert all(entry[k] == old[k] for k in ('id','category','plain')), 'Online catalog changed original question text'
           assert len({q['id'] for q in questions}) == len(questions)
-          assert all(q['html'] and q['plain'] and q['answer']['combined'] for q in questions)
-          assert cached.stat().st_size <= 16 * 1024 * 1024
+          assert all(q['plain'] and q['revision'] and 'html' not in q and 'answer' not in q for q in questions)
+          assert cached.stat().st_size < 2 * 1024 * 1024
           plan = json.loads(Path('tools/fraction-applications-categories.json').read_text())
           indexed = {q['id']: q for q in questions}
           for group in plan['groups']:
               for number in group['source_numbers']:
                   assert indexed[plan['first_id'] + number - 1]['category'] == group['category']
-          print(f'Online API cache verified: {len(questions)} questions; original 81 unchanged')
+          for path in (cache / 'cards').glob('q*.json'):
+              card = json.loads(path.read_text())['question']
+              assert path.name == f'q{card["id"]}.json'
+              assert card['html'] and card['answer']['combined']
+              if card['id'] <= len(snapshot):
+                  assert card == snapshot[card['id']-1], 'Downloaded card changed original content'
+          assert len(questions) >= 281
+          assert indexed[182]['metadata']['topics'] == ['有理数','有理数加减运算']
+          print(f'Paged API cache verified: {len(questions)} catalog entries; body downloads stored separately')
           PY
       - name: Verify shared-paper saved strokes
         if: inputs.test_scope != 'pdf' && inputs.test_scope != 'library'

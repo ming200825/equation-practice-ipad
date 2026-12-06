@@ -3,6 +3,55 @@ import UIKit
 
 final class WorksheetTests: XCTestCase {
     @MainActor
+    func testMathematicsBatchAndPerCardCache() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchArguments = ["-questionIndex", "0"]
+        app.launch()
+        expectValue(app.buttons["questionSync"], "已更新", timeout: 90)
+        app.buttons["openLibrary"].tap()
+        XCTAssertTrue(app.buttons["startLibraryPractice"].waitForExistence(timeout: 10))
+        let search = app.textFields["librarySearch"]
+        search.tap(); search.typeText("有理数加减运算")
+        app.buttons["libraryGroup-有理数加减运算"].tap()
+        app.buttons["startLibraryPractice"].tap()
+        expectValue(app.buttons["questionPicker"], "第 182 题")
+        let sheet = app.descendants(matching: .any).matching(identifier: "questionWorksheet").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15))
+        if app.buttons["隐藏方格"].exists { app.buttons["隐藏方格"].tap() }
+        let ready = NSPredicate { _, _ in self.visibleQuestionPixels(sheet) > 100 && app.buttons["toggleAnswer"].isEnabled }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 60), .completed)
+        stroke(sheet, from: CGVector(dx: 0.20, dy: 0.65), to: CGVector(dx: 0.42, dy: 0.69))
+        expectValue(sheet, "笔迹 1 笔")
+        let hidden = visibleInk(sheet, y: 0.04)
+        app.buttons["toggleAnswer"].tap(); unlock(app)
+        expectValue(sheet, "答案已显示")
+        let answerReady = NSPredicate { _, _ in self.visibleInk(sheet, y: 0.04) > hidden + 100 }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: answerReady, object: nil)], timeout: 30), .completed)
+        stroke(sheet, from: CGVector(dx: 0.72, dy: 0.65), to: CGVector(dx: 0.92, dy: 0.69))
+        expectValue(sheet, "笔迹 2 笔")
+        capture("mathematics-arithmetic-question-answer")
+        app.buttons["下一题"].tap()
+        expectValue(app.buttons["questionPicker"], "第 183 题")
+        XCTAssertTrue(app.buttons["toggleAnswer"].waitForExistence(timeout: 10))
+        let loaded = NSPredicate { _, _ in app.buttons["toggleAnswer"].isEnabled }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: loaded, object: nil)], timeout: 60), .completed)
+        app.buttons["上一题"].tap()
+        expectValue(app.buttons["questionPicker"], "第 182 题")
+        expectValue(sheet, "笔迹 2 笔")
+        expectValue(sheet, "答案已隐藏")
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15))
+        expectValue(app.buttons["questionPicker"], "第 182 题")
+        expectValue(sheet, "笔迹 2 笔")
+        capture("mathematics-cached-question-restored")
+        app.terminate()
+    }
+
+    @MainActor
     func testLibraryFilteredPracticeAndRestore() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft

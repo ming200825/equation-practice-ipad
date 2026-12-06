@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct LibraryMetadata: Codable {
+struct LibraryMetadata: Codable, Equatable {
     let id: Int
     let topics: [String]
     let models: [String]
@@ -28,7 +28,7 @@ struct QuestionLibrary: View {
     @State private var axis = LibraryAxis.topic
     @State private var filter = LibraryFilter()
     private let green = Color(red: 0.09, green: 0.42, blue: 0.36)
-    private var matches: [Question] { store.filtered(filter) }
+    private var matches: [CatalogEntry] { store.filtered(filter) }
     private var selectedGroup: String {
         switch axis {
         case .topic: return filter.topic
