@@ -175,13 +175,15 @@ def main():
     parser.add_argument("--category", default="分式方程应用题100题")
     parser.add_argument("--scale", type=float, default=3)
     parser.add_argument("--notes", type=Path, help="Optional JSON mapping source numbers to editorial errata")
+    parser.add_argument("--question-notes", type=Path, help="Reviewed wording corrections shown with the question, without revealing its solution")
     parser.add_argument("--copy-supplements", type=Path, help="Verified text from figures or complex tables, keyed by source number")
     parser.add_argument("--copy-overrides", type=Path, help="Reviewed complete copy text for complex layouts, keyed by source number")
     parser.add_argument("--categories", type=Path, help="Reviewed per-question category mapping")
-    parser.add_argument("--layout-profile", choices=["original", "arithmetic", "mixed"], default="original")
+    parser.add_argument("--layout-profile", choices=["original", "arithmetic", "mixed", "application"], default="original")
     parser.add_argument("--per-card-cache", action="store_true", help="Allow a larger combined audit snapshot; requires the v2 catalog client")
     args = parser.parse_args()
     notes = json.loads(args.notes.read_text(encoding="utf-8")) if args.notes else {}
+    question_notes = json.loads(args.question_notes.read_text(encoding="utf-8")) if args.question_notes else {}
     supplements = json.loads(args.copy_supplements.read_text(encoding="utf-8")) if args.copy_supplements else {}
     overrides = json.loads(args.copy_overrides.read_text(encoding="utf-8")) if args.copy_overrides else {}
     if any(key not in {str(n) for n in range(1, args.count + 1)} or not isinstance(value, str)
@@ -221,8 +223,10 @@ def main():
                 if part:
                     parts.append(part)
                     source_regions.append({k: v for k, v in part.items() if k != "png"})
-                if section_index == 0:
-                    if args.layout_profile != "original":
+                # A reviewed full transcription replaces extraction, including
+                # glyphs embedded in a figure that the PDF text cannot decode.
+                if section_index == 0 and str(n + 1) not in overrides:
+                    if args.layout_profile in {"arithmetic", "mixed"}:
                         from arithmetic_layout import plain_arithmetic_page
                         text, found = plain_arithmetic_page(doc[pi], rect, mixed=args.layout_profile == "mixed")
                     else:
@@ -244,6 +248,11 @@ def main():
             raise ValueError(f"Unexpected copied question header {n+1}: {body[:30]}")
         if str(n + 1) in supplements:
             body += "\n配图／表格文字补充：\n" + supplements[str(n + 1)]
+        question_note = question_notes.get(str(n + 1))
+        if question_note:
+            markup["question"] += ('<p style="font-size:15px;color:#8a381d">'
+                                   '<strong>题干勘误：</strong>' + html.escape(question_note) + '</p>')
+            body += "\n题干勘误：" + question_note
         record = {"id": first_id + n, "category": categories.get(n + 1, args.category), "html": markup["question"],
                   "plain": f"原卷第{n+1}题\n" + body, "answer": lock_answer(markup["answer"], password)}
         questions.append(record)
@@ -251,7 +260,8 @@ def main():
         manifest.append({"id": record["id"], "source_number": n + 1, "regions": records, "copy_fractions": fractions,
                          "question_sha256": hashlib.sha256(markup["question"].encode()).hexdigest(),
                          "answer_sha256": hashlib.sha256(markup["answer"].encode()).hexdigest(),
-                         "editorial_note": note, "copy_override": str(n + 1) in overrides})
+                         "editorial_note": note, "question_note": question_note,
+                         "copy_override": str(n + 1) in overrides})
         print(f"Prepared {n+1}/{args.count}", flush=True) if (n + 1) % 20 == 0 else None
     data = json.dumps(questions, ensure_ascii=False, separators=(",", ":")).encode()
     combined = json.dumps(original + questions, ensure_ascii=False, separators=(",", ":")).encode()
