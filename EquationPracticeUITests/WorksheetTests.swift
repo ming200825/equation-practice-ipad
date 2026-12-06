@@ -24,6 +24,9 @@ final class WorksheetTests: XCTestCase {
         let sheet = app.descendants(matching: .any).matching(identifier: "questionWorksheet").firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 10))
         expectValue(app.buttons["questionPicker"], "第 24 题")
+        let questionRendered = NSPredicate { _, _ in self.visibleQuestionPixels(sheet) > 100 }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: questionRendered, object: nil)], timeout: 30), .completed,
+                       "Question text must render after dismissing the library")
         XCTAssertFalse(app.buttons["上一题"].isEnabled)
         stroke(sheet, from: CGVector(dx: 0.20, dy: 0.65), to: CGVector(dx: 0.42, dy: 0.69))
         expectValue(sheet, "笔迹 1 笔")
@@ -54,6 +57,15 @@ final class WorksheetTests: XCTestCase {
         expectValue(app.buttons["questionPicker"], "第 85 题")
         app.buttons["上一题"].tap()
         expectValue(app.buttons["questionPicker"], "第 83 题")
+
+        app.buttons["增加批注纸"].tap()
+        XCTAssertTrue(app.staticTexts["纸 2/2"].waitForExistence(timeout: 5))
+        stroke(sheet, from: CGVector(dx: 0.20, dy: 0.65), to: CGVector(dx: 0.42, dy: 0.69))
+        expectValue(sheet, "笔迹 1 笔")
+        app.buttons["openLibrary"].tap()
+        app.buttons["closeLibrary"].tap()
+        XCTAssertTrue(app.staticTexts["纸 2/2"].waitForExistence(timeout: 5))
+        expectValue(sheet, "笔迹 1 笔")
 
         app.buttons["questionPicker"].tap()
         app.segmentedControls["libraryAxis"].buttons["按原卷"].tap()

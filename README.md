@@ -1,6 +1,14 @@
 # 方程练习室：iPad App + Go 题库
 
-本地项目：`E:\P\ios\ipad-native`。公开仓库：https://github.com/ming200825/equation-practice-ipad 。当前版本为 1.7（构建 12），加入 Go 数据库题库接口和离线缓存，设备编译与完整模拟器回归均已通过；源码导出包为 `E:\P\ios\ipad-native-source.zip`。默认安装包为 `dist/EquationPractice-unsigned.ipa`，各版本安装包、截图和验证报告保存在 Git 忽略的 `dist/` 下。
+本地项目：`E:\P\ios\ipad-native`。公开仓库：https://github.com/ming200825/equation-practice-ipad 。当前版本为 1.8（构建 13），加入分类选题和本组练习，沿用 Go 数据库题库接口与离线缓存；源码导出包为 `E:\P\ios\ipad-native-source.zip`。默认安装包为 `dist/EquationPractice-unsigned.ipa`，各版本安装包、截图和验证报告保存在 Git 忽略的 `dist/` 下。
+
+## 分类选题
+
+点击左侧“题库”或纸张底部题号，打开分类页，按知识点、类型或原卷选题。知识点和应用题模型可组合筛选，例如“工程问题 + 分式方程”；可搜索题干、题号和分类，筛选已完成或未完成。分类卡显示该分类的题数及完成数，一题可关联多个知识点和模型，仍使用同一个题号与笔迹。
+
+点击“开始练习”按题号顺序练习，也可随机排列。上一题和下一题只在选定范围内切换，底部显示本组进度；退出再打开会恢复当前题和练习顺序。更换分类后原题笔迹继续保留，答案显隐和原有纸面工具照常使用。
+
+当前分类覆盖线上已有 181 题、2 份原卷。知识点和模型标签由 `tools/build_library_metadata.py` 生成到 `EquationPractice/Resources/library-metadata.json`，只供选题，不改题面或加密答案；题目正文继续从 Go API 同步。年级和难度尚未逐题核定，本版不显示推测评级。完整数学目录的后续分类、去重与分批导入见 [QUESTION_LIBRARY_DESIGN.md](QUESTION_LIBRARY_DESIGN.md)，尚未批量收录。
 
 ## 做题与手写
 

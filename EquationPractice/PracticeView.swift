@@ -28,6 +28,7 @@ struct PracticeView: View {
     @State private var showClearConfirmation = false
     @State private var copied = false
     @State private var showLibrary = false
+    @State private var drawingLoaded = false
 
     private let green = Color(red: 0.09, green: 0.42, blue: 0.36)
     private let background = Color(red: 0.96, green: 0.96, blue: 0.94)
@@ -73,6 +74,8 @@ struct PracticeView: View {
         .statusBarHidden(fullscreen)
         .persistentSystemOverlays(fullscreen ? .hidden : .automatic)
         .onAppear {
+            guard !drawingLoaded else { return }
+            drawingLoaded = true
             drawing.load(question: store.current?.id ?? 1)
         }
         .onChange(of: store.current?.id) { _, _ in
