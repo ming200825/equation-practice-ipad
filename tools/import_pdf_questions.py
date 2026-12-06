@@ -7,6 +7,7 @@ require a network request after the JSON question cache has been downloaded.
 """
 import argparse
 import base64
+from collections import Counter
 import hashlib
 import html
 import io
@@ -18,6 +19,7 @@ import re
 import pymupdf as fitz
 from PIL import Image
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from classify_questions import load_categories
 
 SYMBOLS = str.maketrans({"\uf028": "(", "\uf029": ")", "\uf02d": "−", "\uf03c": "<",
                           "\uf02b": "+", "\uf03d": "=", "\uf0b4": "×", "\uf0b8": "÷",
@@ -161,6 +163,7 @@ def main():
     parser.add_argument("--scale", type=float, default=3)
     parser.add_argument("--notes", type=Path, help="Optional JSON mapping source numbers to editorial errata")
     parser.add_argument("--copy-supplements", type=Path, help="Verified text from figures or complex tables, keyed by source number")
+    parser.add_argument("--categories", type=Path, help="Reviewed per-question category mapping")
     args = parser.parse_args()
     notes = json.loads(args.notes.read_text(encoding="utf-8")) if args.notes else {}
     supplements = json.loads(args.copy_supplements.read_text(encoding="utf-8")) if args.copy_supplements else {}
@@ -173,6 +176,12 @@ def main():
     sealed = base64.b64decode(first["combined"])
     AESGCM(first_key).decrypt(sealed[:12], sealed[12:], None)  # Reject a different password before generating anything.
     first_id = max(q["id"] for q in original) + 1
+    categories = {}
+    if args.categories:
+        plan, categories = load_categories(args.categories)
+        if (plan["first_id"] != first_id or plan["count"] != args.count or
+                plan["source_sha256"] != hashlib.sha256(args.pdf.read_bytes()).hexdigest()):
+            raise ValueError("Category plan does not match PDF, count or allocated IDs")
     doc = fitz.open(args.pdf)
     sections, boundary, lines = index_document(doc, args.count)
     args.output.mkdir(parents=True, exist_ok=True)
@@ -209,7 +218,7 @@ def main():
             raise ValueError(f"Unexpected copied question header {n+1}: {body[:30]}")
         if str(n + 1) in supplements:
             body += "\n配图／表格文字补充：\n" + supplements[str(n + 1)]
-        record = {"id": first_id + n, "category": args.category, "html": markup["question"],
+        record = {"id": first_id + n, "category": categories.get(n + 1, args.category), "html": markup["question"],
                   "plain": f"原卷第{n+1}题\n" + body, "answer": lock_answer(markup["answer"], password)}
         questions.append(record)
         answer_clear[record["id"]] = markup["answer"]
@@ -228,7 +237,7 @@ def main():
     report = {"source": args.pdf.name, "source_sha256": hashlib.sha256(args.pdf.read_bytes()).hexdigest(),
               "count": args.count, "first_id": first_id, "last_id": first_id + args.count - 1,
               "total_questions": len(original) + len(questions), "api_bytes": len(combined), "render_scale": args.scale,
-              "category": args.category, "cards": manifest}
+              "categories": dict(Counter(q["category"] for q in questions)), "cards": manifest}
     (args.output / "manifest.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in report.items() if k != "cards"}, ensure_ascii=False))
 

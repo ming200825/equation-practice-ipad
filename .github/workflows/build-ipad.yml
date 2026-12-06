@@ -104,7 +104,11 @@ jobs:
           assert len({q['id'] for q in questions}) == len(questions)
           assert all(q['html'] and q['plain'] and q['answer']['combined'] for q in questions)
           assert cached.stat().st_size <= 16 * 1024 * 1024
-          assert [q['id'] for q in questions if q['category'] == '分式方程应用题100题'] == list(range(82,182))
+          plan = json.loads(Path('tools/fraction-applications-categories.json').read_text())
+          indexed = {q['id']: q for q in questions}
+          for group in plan['groups']:
+              for number in group['source_numbers']:
+                  assert indexed[plan['first_id'] + number - 1]['category'] == group['category']
           print(f'Online API cache verified: {len(questions)} questions; original 81 unchanged')
           PY
       - name: Verify shared-paper saved strokes
