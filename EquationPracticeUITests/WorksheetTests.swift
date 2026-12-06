@@ -43,12 +43,15 @@ final class WorksheetTests: XCTestCase {
         expectValue(sheet, "答案已隐藏")
         app.terminate()
         app.launchArguments = []
+        app.launchEnvironment["EQUATION_TEST_OFFLINE"] = "1"
         app.launch()
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
         expectValue(app.buttons["questionPicker"], "第 182 题")
         expectValue(sheet, "笔迹 2 笔")
+        expectValue(app.buttons["questionSync"], "离线题库", timeout: 15)
         capture("mathematics-cached-question-restored")
         app.terminate()
+        app.launchEnvironment.removeValue(forKey: "EQUATION_TEST_OFFLINE")
     }
 
     @MainActor

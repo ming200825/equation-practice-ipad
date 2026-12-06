@@ -6,7 +6,7 @@ on:
       test_scope:
         description: Simulator checks
         type: choice
-        options: [full, pdf, library]
+        options: [full, pdf, library, mathematics]
         default: full
   push:
     branches: [main, master]
@@ -84,6 +84,8 @@ jobs:
             TEST_FILTER=(-only-testing:EquationPracticeUITests/WorksheetTests/testDownloadedPDFQuestionAndAnswer)
           elif [ "$TEST_SCOPE" = library ]; then
             TEST_FILTER=(-only-testing:EquationPracticeUITests/WorksheetTests/testLibraryFilteredPracticeAndRestore)
+          elif [ "$TEST_SCOPE" = mathematics ]; then
+            TEST_FILTER=(-only-testing:EquationPracticeUITests/WorksheetTests/testMathematicsBatchAndPerCardCache)
           fi
           xcodebuild test \
             -project EquationPractice.xcodeproj \
@@ -126,7 +128,7 @@ jobs:
           print(f'Paged API cache verified: {len(questions)} catalog entries; body downloads stored separately')
           PY
       - name: Verify shared-paper saved strokes
-        if: inputs.test_scope != 'pdf' && inputs.test_scope != 'library'
+        if: inputs.test_scope != 'pdf' && inputs.test_scope != 'library' && inputs.test_scope != 'mathematics'
         run: |
           APP_DATA=$(xcrun simctl get_app_container "$SIMULATOR_ID" com.local.math.equationpractice data)
           cat > /tmp/verify-ink.swift <<'SWIFT'

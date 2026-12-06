@@ -237,6 +237,11 @@ final class QuestionStore: ObservableObject {
     }
 
     private func download(_ url: URL, maximum: Int) async throws -> Data {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["EQUATION_TEST_OFFLINE"] == "1" {
+            throw URLError(.notConnectedToInternet)
+        }
+        #endif
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)

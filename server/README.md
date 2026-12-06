@@ -21,8 +21,13 @@ bin/equation-api
 ## API
 
 - `GET /healthz`：数据库连通检查。
-- `GET /api/v1/questions`：按 ID 排序的完整题库。
+- `GET /api/v1/questions`：按 ID 排序的旧版 181 题快照。
 - `GET /api/v1/questions/{id}`：单题，未找到返回 404。
+- `GET /api/v2/catalog?after=0&through=0&limit=100`：轻量分页文字目录，不包含题面图片或加密答案；返回 `items`、`next_after`、`through`、`total`。第一页的题号上界 `through` 继续传入后续页，直到 `next_after=0`。
+
+1.9 起旧全量接口固定为 ID 1–181，防止新增图片超过旧 App 的 16 MiB 缓存上限。当前线上总计 281 题；新客户端从 v2 目录获取后端分类，再通过单题接口按需下载，支持逐题离线缓存。分类标签与来源保存在独立 schema 的 `question_metadata` / `question_sources`，原有题目 ID 与密文不变。
+
+新的管理导入命令 `-import-library /private/library-import.json` 接受 `{questions: [...], metadata: [...]}`。允许只迁移旧题元数据、追加新题或完全一致地重放，拒绝不同正文覆盖已有 ID；同一个来源 SHA-256 和原卷题号只能关联一个 ID，全部变更在同一事务内完成。`tools/build_library_import.py` 准备管理载荷；载荷、原卷、明文解析和备份均留在公开仓库外。首批 100 题的审校与生产回读见 [MATHEMATICS_IMPORT.md](../MATHEMATICS_IMPORT.md)。
 
 答案保持 PBKDF2 + AES-GCM 密文，由 App 本地输入密码后解密，服务器不保存或接收查看密码。此限制用于练习；公开的题库密文可以被下载，不构成强访问控制。服务仅绑定回环地址 `127.0.0.1:18082`，由已有 HTTPS 反向代理提供外部入口，不直接暴露数据库或裸 HTTP。
 

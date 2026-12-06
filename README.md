@@ -1,6 +1,6 @@
 # 方程练习室：iPad App + Go 题库
 
-本地项目：`E:\P\ios\ipad-native`。公开仓库：https://github.com/ming200825/equation-practice-ipad 。当前版本为 1.8（构建 13），加入分类选题和本组练习，沿用 Go 数据库题库接口与离线缓存；源码导出包为 `E:\P\ios\ipad-native-source.zip`。默认安装包为 `dist/EquationPractice-unsigned.ipa`，各版本安装包、截图和验证报告保存在 Git 忽略的 `dist/` 下。
+本地项目：`E:\P\ios\ipad-native`。公开仓库：https://github.com/ming200825/equation-practice-ipad 。当前版本为 1.9（构建 14），加入分页题库目录、后端分类标签和逐题离线缓存，开始分批收录数学资料；源码导出包为 `E:\P\ios\ipad-native-source.zip`。默认安装包为 `dist/EquationPractice-unsigned.ipa`，各版本安装包、截图和验证报告保存在 Git 忽略的 `dist/` 下。
 
 ## 分类选题
 
@@ -8,7 +8,7 @@
 
 点击“开始练习”按题号顺序练习，也可随机排列。上一题和下一题只在选定范围内切换，底部显示本组进度；退出再打开会恢复当前题和练习顺序。更换分类后原题笔迹继续保留，答案显隐和原有纸面工具照常使用。
 
-当前分类覆盖线上已有 181 题、2 份原卷。知识点和模型标签由 `tools/build_library_metadata.py` 生成到 `EquationPractice/Resources/library-metadata.json`，只供选题，不改题面或加密答案；题目正文继续从 Go API 同步。年级和难度尚未逐题核定，本版不显示推测评级。完整数学目录的后续分类、去重与分批导入见 [QUESTION_LIBRARY_DESIGN.md](QUESTION_LIBRARY_DESIGN.md)，尚未批量收录。
+当前分类覆盖线上 281 题、3 份原卷。1.9 优先使用 Go API 返回的多知识点、多模型及原卷标签；`tools/build_library_metadata.py` 生成的随包 181 题标签继续作为后备。年级和难度尚未逐题核定，不显示推测评级。完整目录清单与首批有理数加减运算 100 题的导入记录见 [MATHEMATICS_IMPORT.md](MATHEMATICS_IMPORT.md)；其余资料正在等待分批核对，分类设计见 [QUESTION_LIBRARY_DESIGN.md](QUESTION_LIBRARY_DESIGN.md)。
 
 ## 做题与手写
 
@@ -23,12 +23,15 @@ iPadOS 17+，SwiftUI 界面与 Apple PencilKit 原生手写。WebKit 只排版�
 Go 后端位于 [server](server/README.md)，使用与 UPay 相同的线上 `upay` PostgreSQL 数据库，独立 `equation_practice` schema 和专用数据库账号。服务部署在 new-api 对应的 ARM64 服务器，独立进程、端口和 systemd 服务，开机自动启动。
 
 - 健康检查：https://www.vip-ai.cn/equation-practice/healthz
-- 完整题库：https://www.vip-ai.cn/equation-practice/api/v1/questions
+- 旧版 181 题快照：https://www.vip-ai.cn/equation-practice/api/v1/questions
 - 单题：`GET /equation-practice/api/v1/questions/{id}`
+- 分页文字目录：`GET /equation-practice/api/v2/catalog?limit=100&after=0&through=0`
 
 App 启动时同步线上题库，也可以在左侧点击“更新题库”。成功后缓存到本机；离线优先读取缓存，首次离线使用随包的 81 题快照。线上现有 181 题、18 类，更新以稳定题号保留当前题目及已有笔迹。新增的分式方程应用题编号 82–181 对应原卷第 1–100 题，已按内容归类：89 题并入原有的调配、利润、行程、工程、方案选择类型，另 11 题分为“采购与单价”和“人均数量”。题面、表格、图片和完整解析按 PDF 排版保存。1.7 无需重新安装，联网更新题库后即可按类型选择；下载一次后可离线练习。导入记录见 [QUESTION_CATALOG.md](QUESTION_CATALOG.md)。原始 Word、PDF 文档不提交；原题库数学字符审校见 [MATH_AUDIT.md](MATH_AUDIT.md)。
 
 题库接口公开返回题目及加密答案，密码在 App 内通过 PBKDF2-HMAC-SHA256 和 AES-256-GCM 解密。接口不接收答案密码。此设计用于练习时限制查看，不是严格的内容访问控制。
+
+1.9 使用分页目录获取全部 281 题的文字和后端标签，打开某题时再下载其题面及加密解析，已下载题目可离线练习。新增 ID 182–281 是有理数加减运算 100 题，归入“有理数 / 有理数加减运算”。升级会把旧版已缓存的题目迁移成逐题缓存，保留原题号与笔迹。旧版全量接口固定返回既有 181 题，避免超过 16 MiB 上限；使用新增计算题需要覆盖安装 1.9。
 
 真实数据库配置、密码、Apple 私钥与证书都不进入仓库或构建产物，详见 [SECURITY.md](SECURITY.md)。`.env.example` 只包含占位符。不要直接压缩或上传整个工作目录；源码导出只包含 Git 跟踪文件。
 
