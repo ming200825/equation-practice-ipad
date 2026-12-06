@@ -35,6 +35,8 @@ jobs:
           assert all(q['html'] and q['answer']['combined'] for q in data)
           print('81 questions and 16 categories verified')
           PY
+          python3 tools/build_library_metadata.py
+          git diff --exit-code -- EquationPractice/Resources/library-metadata.json
       - name: Build unsigned device app
         run: |
           xcodebuild \
