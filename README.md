@@ -8,7 +8,7 @@
 
 点击“开始练习”按题号顺序练习，也可随机排列。上一题和下一题只在选定范围内切换，底部显示本组进度；退出再打开会恢复当前题和练习顺序。更换分类后原题笔迹继续保留，答案显隐和原有纸面工具照常使用。
 
-当前分类覆盖线上 529 题、6 份主原卷。1.9 使用 Go API 返回的多知识点、多模型及原卷标签；`tools/build_library_metadata.py` 生成的随包 181 题标签仅作离线后备。后续新增分类、题目和解析直接由接口提供，启动同步或点击“更新题库”获取，无需重新安装 App。年级和难度尚未逐题核定，不显示推测评级。已收录有理数计算题及一元一次不等式（组）应用基础篇，后续按用户要求优先录入应用题。各批审校与导入记录见 [MATHEMATICS_IMPORT.md](MATHEMATICS_IMPORT.md)，分类设计见 [QUESTION_LIBRARY_DESIGN.md](QUESTION_LIBRARY_DESIGN.md)。
+当前分类覆盖线上 529 题、6 份主原卷。1.9 使用 Go API 返回的多知识点、多模型及原卷标签；`tools/build_library_metadata.py` 生成的随包 181 题标签仅作离线后备。后续新增分类、题目和解析直接由接口提供，启动同步或点击“更新题库”获取，无需重新安装 App。年级和难度尚未逐题核定，不显示推测评级。已收录有理数计算题及一元一次不等式（组）应用基础篇，后续按用户要求优先录入初一应用题，具体范围见 `tools/import-priority.json`。各批审校与导入记录见 [MATHEMATICS_IMPORT.md](MATHEMATICS_IMPORT.md)，分类设计见 [QUESTION_LIBRARY_DESIGN.md](QUESTION_LIBRARY_DESIGN.md)。
 
 ## 做题与手写
 
