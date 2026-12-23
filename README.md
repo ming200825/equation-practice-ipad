@@ -1,6 +1,6 @@
 # 方程练习室：iPad App + Go 题库
 
-本地项目：`E:\P\ios\ipad-native`。公开仓库：https://github.com/ming200825/equation-practice-ipad 。当前版本为 1.9（构建 14），加入分页题库目录、后端分类标签和逐题离线缓存，开始分批收录数学资料；源码导出包为 `E:\P\ios\ipad-native-source.zip`。默认安装包为 `dist/EquationPractice-unsigned.ipa`，各版本安装包、截图和验证报告保存在 Git 忽略的 `dist/` 下。
+本地项目：`E:\P\ios\ipad-native`。公开仓库：https://github.com/ming200825/equation-practice-ipad 。当前版本为 1.9.1（构建 15），直接连接 `m.tronenergy.uk` 的题库接口；保留 1.9 的分页题库目录、后端分类标签和逐题离线缓存。源码导出包为 `E:\P\ios\ipad-native-source.zip`。默认安装包为 `dist/EquationPractice-unsigned.ipa`，各版本安装包、截图和验证报告保存在 Git 忽略的 `dist/` 下。
 
 ## 分类选题
 
