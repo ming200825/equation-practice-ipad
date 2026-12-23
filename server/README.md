@@ -1,6 +1,6 @@
 # Go 题库接口
 
-PostgreSQL 与 UPay 使用同一个数据库，所有题库表都限定在 `equation_practice` schema 中。不修改 UPay 的表或代码。接口返回题目、表格、配图及加密答案，保持原生 App 的密码解锁格式和题号，因此已有笔迹可继续按原题号读取。
+PostgreSQL 题库使用独立数据库，所有题库表都限定在 `equation_practice` schema 中。此前题库位于 UPay 数据库的独立 schema；2026-12-23 已连同 Go 服务迁往新的服务器。接口返回题目、表格、配图及加密答案，保持原生 App 的密码解锁格式和题号，因此已有笔迹可继续按原题号读取。
 
 ## 配置和导入
 
@@ -29,18 +29,18 @@ bin/equation-api
 
 新的管理导入命令 `-import-library /private/library-import.json` 接受 `{questions: [...], metadata: [...]}`。允许只迁移旧题元数据、追加新题或完全一致地重放，拒绝不同正文覆盖已有 ID；同一个来源 SHA-256 和原卷题号只能关联一个 ID，全部变更在同一事务内完成。`tools/build_library_import.py` 准备管理载荷；载荷、原卷、明文解析和备份均留在公开仓库外。首批 100 题的审校与生产回读见 [MATHEMATICS_IMPORT.md](../MATHEMATICS_IMPORT.md)。
 
-答案保持 PBKDF2 + AES-GCM 密文，由 App 本地输入密码后解密，服务器不保存或接收查看密码。此限制用于练习；公开的题库密文可以被下载，不构成强访问控制。服务仅绑定回环地址 `127.0.0.1:18082`，由已有 HTTPS 反向代理提供外部入口，不直接暴露数据库或裸 HTTP。
+答案保持 PBKDF2 + AES-GCM 密文，由 App 本地输入密码后解密，服务器不保存或接收查看密码。此限制用于练习；公开的题库密文可以被下载，不构成强访问控制。API 监听地址由私有 `LISTEN_ADDR` 配置指定。当前 Nginx 在 Docker 中，Go 服务只绑定其 Docker 网桥的主机地址，由 Nginx 提供 HTTPS 入口，不在公网网卡开放 API 端口。数据库连接保持在服务器本机。
 
 ## 独立部署
 
-目标是 `E:\P\Go\new-api` 的线上服务器，复用服务器而非现有服务的进程、端口或环境文件。交叉编译：
+当前目标服务器为 AMD64 架构，域名 `m.tronenergy.uk`，与原 new-api 服务器分离。交叉编译：
 
 ```sh
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o bin/equation-api .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o bin/equation-api .
 ```
 
-`deploy/equation-practice.service` 是独立 systemd 服务模板，使用专属系统用户、只读文件系统、自动重启及开机启动。`deploy/nginx-location.conf.example` 只示范新增 HTTPS 路径，需放在确认过的域名配置内，并在 `nginx -t` 成功后 reload。现有 new-api 服务不应停止或被覆盖。部署后应先确认本机健康检查、线上 HTTPS、题库 81 题及加密答案数据一致，再设置 iPad 使用的 API 地址。
+`deploy/equation-practice.service` 是独立 systemd 服务模板，使用专属系统用户、只读文件系统、自动重启及开机启动，并等待 Docker 启动。当前 PostgreSQL 容器配置为 `unless-stopped`；Docker、API 服务与证书续期定时器都需要启用开机启动。`deploy/nginx-domain.conf.example` 示范当前容器化 Nginx 的域名配置；`deploy/nginx-location.conf.example` 保留给主机上运行 Nginx、API 绑定回环地址的部署。变更后必须先通过 `nginx -t` 再 reload。
 
-已部署到 new-api 对应的 ARM64 服务器，SSH 使用 55555 端口。服务名为 `equation-practice.service`，开机启动；API 使用现有 HTTPS 入口 `https://www.vip-ai.cn/equation-practice/`。旧版兼容快照为 181 题、18 类，原有 81 题与审校快照完全一致。ID 82–181 来自分式方程应用题，按内容并入原有类型，无法对应的单价及人均数量题保留新类型。该快照 JSON 约 14.3 MiB；新增的有理数计算题使用 v2 目录和单题接口，分别检查目录页及单题大小，不扩大旧版快照。
+服务名为 `equation-practice.service`；当前 API 为 `https://m.tronenergy.uk/equation-practice/`，域名根路径也支持 `/healthz`、`/api/v1/questions` 和 `/api/v2/catalog`。旧域名对应路径通过验证证书的 HTTPS 反向代理访问新服务器，已安装的 App 无需重装。旧版兼容快照为 181 题、18 类，原有 81 题与审校快照完全一致。ID 82–181 来自分式方程应用题，按内容并入原有类型，无法对应的单价及人均数量题保留新类型。该快照 JSON 约 14.3 MiB；新增题目使用 v2 目录和单题接口，分别检查目录页及单题大小，不扩大旧版快照。
 
-线上 PostgreSQL 使用 `upay` 数据库、独立 `equation_practice` schema 和专用 `equation_practice_api` 账号。密码为单独生成的随机值，仅存于服务器私有配置与本机仓库外的受限目录；没有复用或提交支付项目的密码。已有 schema 由管理员先建立，应用账号无需数据库级 CREATE 权限。导入可使用预建 schema；如果 schema 尚不存在，执行管理导入的账号才需要创建 schema 的权限。
+迁移只导出原 `equation_practice` schema，恢复到新服务器的独立数据库，不复制 UPay 数据或修改其他项目。全部 529 道题、529 条分类资料及 450 条来源关联按完整记录校验，保留时间戳、题号和答案密文。数据库账号使用重新生成的随机密码，只保存在服务器私有配置与本机仓库外的受限目录。备份、校验报告、真实地址与连接配置不提交到 Git；原服务器的题库副本保留用于回退，后续录题只写入新数据库。

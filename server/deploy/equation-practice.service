@@ -1,7 +1,9 @@
 [Unit]
 Description=Equation Practice question API
-After=network-online.target
+After=network-online.target docker.service
 Wants=network-online.target
+Requires=docker.service
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -9,7 +11,7 @@ User=equation-practice
 Group=equation-practice
 EnvironmentFile=/etc/equation-practice/production.env
 ExecStart=/opt/equation-practice/equation-api
-Restart=on-failure
+Restart=always
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true

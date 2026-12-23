@@ -20,12 +20,14 @@ iPadOS 17+，SwiftUI 界面与 Apple PencilKit 原生手写。WebKit 只排版�
 
 ## 题库与服务器
 
-Go 后端位于 [server](server/README.md)，使用与 UPay 相同的线上 `upay` PostgreSQL 数据库，独立 `equation_practice` schema 和专用数据库账号。服务部署在 new-api 对应的 ARM64 服务器，独立进程、端口和 systemd 服务，开机自动启动。
+Go 后端位于 [server](server/README.md)。2026-12-23 迁移到新的 AMD64 服务器和 `m.tronenergy.uk`，题库使用独立 PostgreSQL 数据库与 `equation_practice` schema，专用数据库账号的配置保存在公开仓库外。服务通过独立 systemd 服务运行，开机自动启动。
 
-- 健康检查：https://www.vip-ai.cn/equation-practice/healthz
-- 旧版 181 题快照：https://www.vip-ai.cn/equation-practice/api/v1/questions
+- 健康检查：https://m.tronenergy.uk/equation-practice/healthz
+- 旧版 181 题快照：https://m.tronenergy.uk/equation-practice/api/v1/questions
 - 单题：`GET /equation-practice/api/v1/questions/{id}`
 - 分页文字目录：`GET /equation-practice/api/v2/catalog?limit=100&after=0&through=0`
+
+旧域名的 `/equation-practice/` 路径通过 HTTPS 代理到新域名，已安装的 App 可继续使用，无需为本次服务器迁移重新安装。以后编译的 App 默认直接连接新域名。迁移保留全部 529 道题的题号、题面、加密答案、分类和来源关联，已有笔迹仍对应原题。
 
 App 启动时同步线上题库，也可以在左侧点击“更新题库”。成功后缓存到本机；离线优先读取缓存，首次离线使用随包的 81 题快照。更新以稳定题号保留当前题目及已有笔迹。此前收录的分式方程应用题编号 82–181 对应原卷第 1–100 题，已按内容归类：89 题并入原有的调配、利润、行程、工程、方案选择类型，另 11 题分为“采购与单价”和“人均数量”。题面、表格、图片和完整解析按 PDF 排版保存。1.7 / 1.8 可继续联网获取这 181 题；1.9 新增计算题的加载方式见下文。导入记录见 [QUESTION_CATALOG.md](QUESTION_CATALOG.md)。原始 Word、PDF 文档不提交；原题库数学字符审校见 [MATH_AUDIT.md](MATH_AUDIT.md)。
 
